@@ -2,29 +2,29 @@
 
 > Export4j is an open-source Java 21 document layout and generation engine. Use fluent Java APIs or XML templates to generate PDF, DOCX, HTML, Markdown, SVG and PNG for reports, forms and structured documents.
 
-The current published release candidate is 0.1.0-rc.3. There is no stable release yet, and APIs may change. Export4j's own code and documentation use Apache-2.0; third-party libraries, fonts and other resources retain their respective licenses.
+The current published release candidate, 0.1.0-rc.4, provides 29 libraries and a BOM on Maven Central. APIs may change before the stable release. Export4j's own code and documentation use Apache-2.0. Third-party libraries, fonts and other resources retain their respective licenses.
 
-Fonts and resources are supplied explicitly by the application. Generation does not require Office, a browser process or a printer driver. The optional visual template designer uses a browser.
+With the unified starter, PDF generation can use fonts installed on Windows, macOS or Linux. Specify licensed fonts for repeatable layout across machines. Generation does not require Office, a browser process or a printer driver. The optional visual template designer uses a browser.
 
 Import, editing and conversion apply to documented input subsets. Arbitrary PDF or Word files are not guaranteed to round-trip without losses; DOCX and PDF pagination may differ. PDF recovery does not perform OCR, and offline HTML/CSS import does not execute JavaScript or reproduce a full browser. Large-document entry points require finite resource budgets and do not guarantee arbitrary content sizes within a fixed heap.
 
 ## Start here
 
-- [Getting started](https://export4j.mirakyux.com/getting-started): Maven/Gradle dependencies, explicit fonts and a complete Java PDF example.
-- [快速开始](https://export4j.mirakyux.com/zh/getting-started): 中文安装说明、字体配置及完整 PDF 示例。
+- [Getting started](https://export4j.mirakyux.com/getting-started): One starter dependency for PDF and DOCX, plus a complete DocumentEngine example with explicit fonts.
+- [快速开始](https://export4j.mirakyux.com/zh/getting-started): 单依赖导出 PDF 和 DOCX，以及使用显式字体的完整 DocumentEngine 示例。
 - [FAQ](https://export4j.mirakyux.com/docs/faq): Runtime requirements, fonts, format limits, large documents and commercial use.
 - [常见问题](https://export4j.mirakyux.com/zh/docs/faq): 环境要求、字体、转换限制及商用许可。
 - [Documentation index](https://export4j.mirakyux.com/docs/README): Task-based navigation with English and Chinese primary guides; Chinese-only references are labeled.
 - [Capability matrix](https://export4j.mirakyux.com/docs/capabilities-api): Current entry points and supported subsets; consult the linked API guide for a specific feature.
-- [Versions and current status](https://export4j.mirakyux.com/docs/current-status): Published RC3 versus development modules, local verification versions, and known integration limits.
+- [Versions and current status](https://export4j.mirakyux.com/docs/current-status): Published coordinates, development builds, and known integration limits.
 
 ## Authoring and templates
 
 - [Java authoring](https://export4j.mirakyux.com/docs/authoring-api): Semantic documents, report content and export.
-- [Configured-once export](https://export4j.mirakyux.com/docs/easy-export-api): Development-only starter with explicit fonts and PDF/DOCX targets; not included in RC3.
+- [Unified PDF and DOCX export](https://export4j.mirakyux.com/docs/easy-export-api): The published starter supports installed or explicit fonts, text, Markdown, HTML, XML templates and Java Document inputs. A PDF-only starter and a DOCX adapter are also available.
 - [Fluent API](https://export4j.mirakyux.com/docs/fluent-api): Builders, configuration and convenience entry points.
 - [Fonts and text](https://export4j.mirakyux.com/docs/text-api): Explicit font loading, fallback, shaping and missing-glyph behavior.
-- [XML templates](https://export4j.mirakyux.com/docs/xml-template-api): Variables, conditions, loops, tables and registered includes; direct DTO/record binding is a development addition.
+- [XML templates](https://export4j.mirakyux.com/docs/xml-template-api): Variables, conditions, loops, tables, registered includes, and direct Map, DTO and record binding.
 - [Template playground](https://export4j.mirakyux.com/playground): Browser-only XML and JSON editing with a node tree, drag and drop, and approximate preview. Final output uses the Java engine.
 - [中文模板编辑](https://export4j.mirakyux.com/zh/playground): 节点树、拖动排序、XML 和 JSON 源码编辑与浏览器近似预览，正式输出仍使用 Java 引擎。
 - [Template resource bundles](https://export4j.mirakyux.com/docs/xml-template-bundle-api): Editable XML and resources in ZIP packages.
@@ -45,8 +45,9 @@ Import, editing and conversion apply to documented input subsets. Arbitrary PDF 
 ## Project and evidence
 
 - [Source repository](https://github.com/mirakyux/export4j): Source, issues and releases.
-- [RC3 release notes](https://export4j.mirakyux.com/docs/releases/0.1.0-rc.3): Changes, validation scope and known limitations.
-- [Maven Central BOM](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.3): Published module version alignment.
+- [RC4 release notes](https://export4j.mirakyux.com/docs/releases/0.1.0-rc.4): Main changes, migration from RC3, and known limits.
+- [RC3 release notes](https://export4j.mirakyux.com/docs/releases/0.1.0-rc.3): Historical version notes and validation scope.
+- [Maven Central BOM](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.4): Version alignment for all 29 published libraries.
 - [Examples](https://export4j.mirakyux.com/docs/examples): Runnable tasks and output locations.
 - [Dependencies and licenses](https://export4j.mirakyux.com/docs/dependencies): Third-party dependencies and distribution obligations.
 - [Capability gaps](https://export4j.mirakyux.com/docs/capability-gaps): Remaining work and acceptance boundaries.

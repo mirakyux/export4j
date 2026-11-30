@@ -1,10 +1,10 @@
 # 能力与 API 导航
 
-当前开发版只需一个 `export4j-starter` 依赖，即可从文本、Markdown、HTML、XML 或 Java `Document` 输出 PDF／DOCX。PDF 可使用已安装字体或应用显式配置的字体，普通 DOCX 可在无字体包时导出。XML 分节、页眉和页脚可写入两个目标，脚注和尾注支持 PDF。已发布的 `0.1.0-rc.3` 不包含此模块。[统一导出入口](easy-export-api.md)
+从 `0.1.0-rc.4` 起，只需一个 `export4j-starter` 依赖，即可从文本、Markdown、HTML、XML 或 Java `Document` 输出 PDF／DOCX。PDF 可使用已安装字体或应用显式配置的字体，普通 DOCX 可在无字体包时导出。XML 分节、页眉和页脚可写入两个目标，脚注和尾注支持 PDF。[统一导出入口](easy-export-api.md)
 
-当前开发版提供[源内容块与继承配置](content-blocks-api.md)：Java／XML 按源块选择文本、Markdown 或 HTML，逐项声明字体、颜色、段落属性及公式／表格开关，编写时生成既有模型。既有子集已完成[独立验收](verification/content-blocks.md)，本次富内容扩展单独见[验收记录](verification/rich-content.md)；不等于任意网页、完整 LaTeX 或最终模型字符串的自动重解析。
+Java／XML 的源内容块支持逐块继承配置。每个块显式选择文本、Markdown 或 HTML，可声明字体、颜色、段落属性及公式／表格开关。编写时按离线导入和受限 TeX 规则生成语义模型。[源内容块与继承配置](content-blocks-api.md) · [独立验收](verification/content-blocks.md) · [富内容验收](verification/rich-content.md)
 
-当前开发版的[字体缓存](font-cache-api.md)默认按内容复用不可变字体与独占 PDF 解析对象，提供条目／源字节限额、空闲自动释放、统计及主动清理；不扩大字体格式或隐式替代范围。
+[字体缓存](font-cache-api.md)默认按内容复用不可变字体与独占 PDF 解析对象，提供条目／源字节限额、空闲自动释放、统计及主动清理；不扩大字体格式或隐式替代范围。
 
 统一入口支持[稳定业务字体角色及 PDF 后端借用](easy-export-api.md#稳定的业务字体角色)，XML 支持用户显式持有的[静态语法计划](xml-template-api.md#复用已解析语法)。计划不保留运行 parser 或字体，每次使用仍检查当前配置和预算；相对权重、共同语义准备及资源边界的接入证据见[架构优化验收](verification/architecture-convergence.md)。
 
@@ -124,7 +124,7 @@ XML 可用[主题与静态名称](xml-themes-api.md)复用完整正文、六级�
 | `Each(path, variable, children)` | 遍历列表，变量具有嵌套作用域，块 ID 增加确定性循环后缀 |
 | `Rows(id, path, variable, columns, headers, row, format)` | 固定表头加集合驱动的正文行；空集合明确失败，可由 `When` 控制是否显示表格 |
 
-当前开发版还接受 record／JavaBean 根对象及其嵌套属性，与字符串键 Map、List 进入同一份有界快照；record 读取组件、JavaBean 读取公开属性 getter，不读取字段。全部可绑定属性均先快照，未引用属性同样检查。叶值限于非 null 字符串、布尔值及标准有限数值；BigInteger／BigDecimal 须为精确标准类，日期、枚举、数组和 Set 不自动转换。属性访问、异常和循环引用边界见 [Java 对象绑定](xml-template-api.md#java-对象绑定)。快照与展开均有深度、访问次数和文字预算，展开另有块及表格行预算。文字预算包括 Map 键、对象属性名、数据字符串与生成字符串；访问次数也计循环、单元格与行内工作项。追加和大数转换前检查预算，未引用的超限大数也拒绝。缺路径、类型错误、非法表达式、未知块和预算超限具有稳定 `BindingException.Code` 与安全路径；超长或非法表达式定位为 `expression`。
+模板还接受 record／JavaBean 根对象及其嵌套属性，与字符串键 Map、List 进入同一份有界快照；record 读取组件、JavaBean 读取公开属性 getter，不读取字段。全部可绑定属性均先快照，未引用属性同样检查。叶值限于非 null 字符串、布尔值及标准有限数值；BigInteger／BigDecimal 须为精确标准类，日期、枚举、数组和 Set 不自动转换。属性访问、异常和循环引用边界见 [Java 对象绑定](xml-template-api.md#java-对象绑定)。快照与展开均有深度、访问次数和文字预算，展开另有块及表格行预算。文字预算包括 Map 键、对象属性名、数据字符串与生成字符串；访问次数也计循环、单元格与行内工作项。追加和大数转换前检查预算，未引用的超限大数也拒绝。缺路径、类型错误、非法表达式、未知块和预算超限具有稳定 `BindingException.Code` 与安全路径；超长或非法表达式定位为 `expression`。
 
 模板表达式不提供任意方法调用或隐式格式化；对象 getter 是可信应用代码。日期、金额、国际化格式由调用方先准备。XML 的静态引用目标按当前词法复制作用域重定位，外部静态目标保持；循环外不推测某次迭代。动态 target 由数据提供完整最终 ID，不自动添加前缀或后缀。动态 href 在每个副本中绑定并校验最终地址，非法协议／凭据脱敏失败。[离线 include](xml-includes-api.md)只选择显式登记字符串，支持最多 16 层无循环引用、父子组合命名与父到子静态引用，见[阶段五十八](verification/phase-58-recursive-includes.md)。根级静态注释使用完整绑定入口，组件及动态注释声明仍拒绝。
 

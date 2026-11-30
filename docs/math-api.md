@@ -2,7 +2,7 @@
 
 `export4j-math` 提供受限 TeX 转换和 Markdown 公式识别。使用端不用维护公式正则、Java2D 轮廓捕获或 TeX→OMML 转换器。该模块按需引入，核心模型、普通 Markdown 导入和输出后端不依赖公式库。
 
-此功能属于当前开发版，未包含在已发布的 `0.1.0-rc.3` 中。需要同一源内容同时输出 PDF 与原生 Word 公式、混合 HTML 表格及逐目标降级时，使用[混合内容与跨格式公式](rich-content-api.md)的 `MathContent` 入口。
+公式模块自 `0.1.0-rc.4` 提供。需要同一源内容同时输出 PDF 与原生 Word 公式、混合 HTML 表格及逐目标降级时，使用[混合内容与跨格式公式](rich-content-api.md)的 `MathContent` 入口。
 
 ## 引入与直接转换
 
@@ -16,11 +16,11 @@
 
 公式类型按职责归入 `com.mirakyux.export4j.math` 下的不同包。`api` 提供 `MathOptions` 和 `MathException`，`core` 提供 `TexVectorMath` 和 `MathTextFonts`，`web` 提供 `VisualMathContent`，`docx` 提供 `DocxTexMath`，`docx.web` 提供 `DocxMathContent`。只使用原生 Word 公式时可使用 `math-docx` 或 `math-docx-web` 的对应入口。
 
-使用与其余 Export4j 模块相同的开发版本，通过 BOM 对齐：
+使用 BOM 对齐 Export4j 模块版本。
 
 ```kotlin
 dependencies {
-    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-SNAPSHOT"))
+    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.4"))
     implementation("com.mirakyux.export4j:export4j-math")
 }
 ```

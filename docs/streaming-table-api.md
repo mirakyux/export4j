@@ -50,7 +50,7 @@ StreamingTableLimits 组合 DocumentLayoutLimits 和逐格／逐行码点、运�
 
 未知总行数／页数时 `Progress.total()` 为 -1，先检查 `hasKnownTotal()`，不能直接计算百分比。源读取、回调及自定义后端均为协作式同步调用，无法强制抢占阻塞代码。
 
-格错误通过 DocumentLayoutException 给出表 ID、物理页、源行／列与格内 UTF-16 偏移；行索引包含前置表头。当前开发版中，布局预算超限时可从错误消息查看相应的配置名、触发超限的计数和上限，例如 `maxTableRows exceeded (actual=10001, limit=10000)`。诊断使用 ContextualDiagnostic，源文字 region 为 STREAMING_TABLE；生成字段值使用 INLINE_FIELD:<原字段UTF16位置>，诊断范围属于生成值。诊断／页交付失败立即停止读源；默认路径最多已预读一行，显式纵向合并路径最多已读取一个受预算限制的连通组，不预读下一独立组。原始 IOException 保留，关闭异常遵守 try-with-resources 的 suppressed 顺序。
+格错误通过 DocumentLayoutException 给出表 ID、物理页、源行／列与格内 UTF-16 偏移；行索引包含前置表头。自 RC4 起，布局预算超限时可从错误消息查看相应的配置名、触发超限的计数和上限，例如 `maxTableRows exceeded (actual=10001, limit=10000)`。诊断使用 ContextualDiagnostic，源文字 region 为 STREAMING_TABLE；生成字段值使用 INLINE_FIELD:<原字段UTF16位置>，诊断范围属于生成值。诊断／页交付失败立即停止读源；默认路径最多已预读一行，显式纵向合并路径最多已读取一个受预算限制的连通组，不预读下一独立组。原始 IOException 保留，关闭异常遵守 try-with-resources 的 suppressed 顺序。
 
 流入口借用目标流且不关闭，失败可能留下部分字节。路径入口要求父目录存在、文件系统支持同目录原子替换；任何读取、布局、关闭、输出、取消或字节预算失败都保留旧目标，清理临时文件，不降级复制。
 

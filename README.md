@@ -11,7 +11,7 @@ Export4j is an open-source **Java PDF generation and document export library** f
 
 Import supported PDF, DOCX, HTML and Markdown content, edit it, and convert between formats with explicit policies for incompatible features. Save reusable XML templates and reopen supported document models for further editing.
 
-**Release candidate:** [`0.1.0-rc.3` is available on Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.3). There is no stable release yet, and APIs may change. See the [release notes](docs/en/releases/0.1.0-rc.3.md), [format limits](#formats-and-limitations) and [capability matrix](docs/en/capabilities-api.md) before integrating.
+**Release candidate `0.1.0-rc.4`** is available on Maven Central. APIs may change before the stable release. [Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.4) · [Release notes and RC3 migration](docs/en/releases/0.1.0-rc.4.md) · [Format limits](#formats-and-limitations)
 
 ## Contents
 
@@ -43,18 +43,39 @@ Import supported PDF, DOCX, HTML and Markdown content, edit it, and convert betw
 | PDF security and standards | AES-256, selected PDF/A profiles, PDF/UA-1 and PAdES B/T/LT/LTA, with explicit keys, trust and validation evidence |
 | Large documents | Streaming tables, explicit replay for totals/references, optional disk-indexed PDF output, execution budgets, cancellation and atomic file writes |
 
-Choose the version before selecting an API:
-
-| Version | Entry point |
-| --- | --- |
-| Published `0.1.0-rc.3` | Use `DocumentEngine` and the modules in the quick start below. |
-| Current `develop` | Export text, Markdown, HTML, XML, or a Java `Document` to PDF/DOCX. PDF can use installed fonts, and ordinary DOCX can export without font packages. XML accepts Maps, DTOs, and records directly. [Unified export entry](docs/en/easy-export-api.md) |
-
-Development also adds [source content blocks and inherited options](docs/en/content-blocks-api.md), [bounded font caching](docs/en/font-cache-api.md) and [optional formula parsing](docs/en/math-api.md). These additions are not included in published RC3. See [current status](docs/en/current-status.md) for version boundaries and known limitations, or the [API index](docs/en/README.md) for configuration.
+RC4 adds a unified PDF and DOCX entry point, direct XML binding from Maps, DTOs and records, per-block options, bounded font caches and optional formula parsing. [Current status](docs/en/current-status.md) · [API index](docs/en/README.md)
 
 ## Getting started
 
-Requirements: **JDK 21**. Document generation does not require Office or a browser. Use the published BOM to align module versions. These dependencies cover the PDF example below.
+Use **JDK 21**. The unified entry point needs one dependency. In Maven, add `com.mirakyux.export4j:export4j-starter:0.1.0-rc.4`.
+
+```kotlin
+repositories { mavenCentral() }
+dependencies {
+    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.4")
+}
+```
+
+```java
+import com.mirakyux.export4j.Export4j;
+import java.io.IOException;
+import java.nio.file.Path;
+
+public class StarterExample {
+    public static void main(String[] args) throws IOException {
+        try (var export = Export4j.builder().build()) {
+            export.text("Quarterly report").pdf(Path.of("report.pdf"));
+            export.markdown("# Quarterly report").docx(Path.of("report.docx"));
+        }
+    }
+}
+```
+
+The PDF example uses fonts installed on the machine and needs a font with the required glyphs. Supply an explicit font for repeatable PDF layout across machines. Ordinary DOCX declares font families so the reader can select the installed fonts. For an existing Java `Document`, `export4j-starter-pdf` and `export4j-adapter-docx` provide separate PDF and DOCX entry points. [Starter guide](docs/en/easy-export-api.md)
+
+### Dependencies for the DocumentEngine example
+
+Use the BOM with `export4j-components` and `export4j-backend-pdf` to run the full Java example below.
 
 Maven:
 
@@ -64,7 +85,7 @@ Maven:
     <dependency>
       <groupId>com.mirakyux.export4j</groupId>
       <artifactId>export4j-bom</artifactId>
-      <version>0.1.0-rc.3</version>
+      <version>0.1.0-rc.4</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -87,13 +108,13 @@ Gradle Kotlin DSL:
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.3"))
+    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.4"))
     implementation("com.mirakyux.export4j:export4j-components")
     implementation("com.mirakyux.export4j:export4j-backend-pdf")
 }
 ```
 
-Add adapters or other backends as needed; the BOM aligns all 16 published libraries. The optional template designer runs from source and is excluded from the BOM.
+The BOM aligns all 29 published libraries. Add adapters or other backends as needed. The optional template designer runs from source.
 
 To run the repository examples, clone the source. The first build needs access to the Gradle distribution and Maven Central; the repository includes the Gradle Wrapper.
 
@@ -121,7 +142,7 @@ bash ./gradlew :examples:authoring :examples:xmlTemplates :examples:production
 | Example | Output directory | Demonstrates |
 | --- | --- | --- |
 | `:examples:authoring` | `examples/build/authoring/` | Java authoring and semantic DOCX |
-| `:examples:easyExport` | `examples/build/easy-export/` | Development: one font/style setup; body XML with Map/DTO/record data; PDF/DOCX |
+| `:examples:easyExport` | `examples/build/easy-export/` | One font and style setup, XML binding with Map/DTO/record data, and PDF/DOCX output |
 | `:examples:xmlTemplates` | `examples/build/xml-templates/` | XML reports and data binding |
 | `:examples:manuWeave` | `examples/build/manuweave/` | All 286 ManuWeave academic profiles, with individual PDF and formatting reports |
 | `:examples:manuWeaveMath` | `examples/build/manuweave-math/` | Vector PDF/SVG mathematics and native, editable Word equations |
@@ -140,7 +161,7 @@ Run `./gradlew :export4j-designer:run` (`.\gradlew.bat` on Windows), then open t
 
 ## Java example
 
-Save this complete class as `src/main/java/QuickStart.java` in an application with the dependencies above. Place `LiberationSans-Regular.ttf` and `LXGWWenKaiTC-Regular.ttf` in `assets/fonts/` relative to the working directory, or change the paths to your own licensed fonts. The [repository font fixtures](assets/fonts/README.md) provide these two example fonts; fonts are supplied explicitly by the application.
+With the DocumentEngine example dependencies, save this class as `src/main/java/QuickStart.java`. Place `LiberationSans-Regular.ttf` and `LXGWWenKaiTC-Regular.ttf` in `assets/fonts/` relative to the working directory, or change the paths to your own licensed fonts. [Repository font fixtures](assets/fonts/README.md)
 
 ```java
 import java.io.IOException;
@@ -248,7 +269,7 @@ HTML preserves supported styles, embedded images and merged/nested tables. Markd
 The remaining work is tracked in the [capability gaps](docs/en/capability-gaps.md):
 
 - **GAP-14.2:** broader compatibility corpus and application/reader checks across platforms.
-- **GAP-14.3:** stable API and release acceptance; signed Maven Central distribution is available for `0.1.0-rc.3`.
+- **GAP-14.3:** stable API and release acceptance. [RC4 release notes](docs/en/releases/0.1.0-rc.4.md)
 - **GAP-22:** additional formats, including XLSX, PPTX, EPUB and XPS.
 
 See the [execution plan (Chinese)](docs/remaining-capabilities-plan.md) for acceptance criteria. OCR is outside the current scope.

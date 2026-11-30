@@ -1,24 +1,24 @@
 # 配置一次，直接导出
 
-当前开发版的 `export4j-starter` 提供 `Export4j` 统一入口，支持从文本、Markdown、HTML、XML 模板或 Java `Document` 导出 PDF／DOCX。应用可以直接使用已安装字体，也可在初始化时设置字体、主题和公共图片。已发布的 `0.1.0-rc.3` 不包含此模块。
+从 `0.1.0-rc.4` 起，`export4j-starter` 提供 `Export4j` 统一入口，支持从文本、Markdown、HTML、XML 模板或 Java `Document` 导出 PDF／DOCX。应用可以直接使用已安装字体，也可在初始化时设置字体、主题和公共图片。[RC4 说明](releases/0.1.0-rc.4.md)
 
 ## 一个依赖与最小调用
 
-只使用统一入口时，声明一个带明确版本的依赖即可；`<development-version>` 是本次实际构建的开发版本占位符：
+Gradle 只需声明一个带版本的依赖。
 
 ```kotlin
 dependencies {
-    implementation("com.mirakyux.export4j:export4j-starter:<development-version>")
+    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.4")
 }
 ```
 
-也可以在 Maven 中声明同一坐标，把 `export4j.version` 设为实际开发版本。可按[发布指南](releasing.md)构建本地 Maven 仓库。仅依赖 starter 无需单独声明 BOM。
+Maven 可声明同一坐标，直接从 Central 获取。
 
 ```xml
 <dependency>
   <groupId>com.mirakyux.export4j</groupId>
   <artifactId>export4j-starter</artifactId>
-  <version>${export4j.version}</version>
+  <version>0.1.0-rc.4</version>
 </dependency>
 ```
 

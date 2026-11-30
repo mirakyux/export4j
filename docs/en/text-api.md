@@ -1,6 +1,6 @@
 # Font and text API
 
-The development loader reuses immutable faces by content and releases idle cache references. See [font caching](font-cache-api.md) for limits, expiration, clearing and the PDF program pool.
+From RC4, the loader reuses immutable faces by content and releases idle cache references. See [font caching](font-cache-api.md) for limits, expiration, clearing and the PDF program pool.
 
 For multiple scripts, source clusters after missing-glyph replacement, bidirectional continuation and real reader search/selection checks, see the [text corpus (Chinese)](../text-corpus-api.md) and [ADR-0026 (Chinese)](../adr/0026-source-clusters-and-shaping-context.md). Query success, logical source text and per-character selection geometry are assessed separately; outline anchors do not guarantee general extraction or precise selection.
 

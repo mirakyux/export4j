@@ -1,6 +1,6 @@
 # Optional mathematics API
 
-`export4j-math` provides bounded TeX conversion and opt-in Markdown mathematics. Callers can use the library instead of maintaining delimiter regexes, Java2D outline capture or TeX-to-OMML conversion. Core models, ordinary Markdown import and backends do not depend on this optional module. This feature is in the development version; it is absent from published `0.1.0-rc.3`. For one compilation producing PDF and native Word equations, mixed HTML tables and per-target fallbacks, use [MathContent](rich-content-api.md).
+`export4j-math` provides bounded TeX conversion and opt-in Markdown mathematics. Callers can use the library instead of maintaining delimiter regexes, Java2D outline capture or TeX-to-OMML conversion. Core models, ordinary Markdown import and backends do not depend on this optional module. The math modules are available from `0.1.0-rc.4`. For one compilation producing PDF and native Word equations, mixed HTML tables and per-target fallbacks, use [MathContent](rich-content-api.md).
 
 ## Direct conversion
 
@@ -14,11 +14,11 @@
 
 Formula types use subpackages of `com.mirakyux.export4j.math`. The `api` package provides `MathOptions` and `MathException`. The `core` package provides `TexVectorMath` and `MathTextFonts`. Use `VisualMathContent` from `web`, `DocxTexMath` from `docx`, and `DocxMathContent` from `docx.web`.
 
-Use the same development version as the other Export4j modules:
+Use the BOM to align Export4j module versions.
 
 ```kotlin
 dependencies {
-    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-SNAPSHOT"))
+    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.4"))
     implementation("com.mirakyux.export4j:export4j-math")
 }
 ```

@@ -1,10 +1,8 @@
 # Versions and releases
 
-`0.1.0-rc.3` is published to Maven Central. There is no stable release yet. Default development coordinates remain `com.mirakyux.export4j:export4j-*:0.1.0-SNAPSHOT`. Local builds, signing, Central publication, and remote consumption are verified separately.
+`0.1.0-rc.4` is published to Maven Central with 29 libraries and the BOM. There is no stable release yet. Development builds default to `0.1.0-SNAPSHOT`.
 
-See the [0.1.0-rc.3 notes](releases/0.1.0-rc.3.md) for changes and known limits. The workflow attaches `docs/releases/<version>.md` to the corresponding GitHub Release. Central and workflow results determine publication state.
-
-The development build adds optional `export4j-math` and configured-once `export4j-starter`, bringing its distribution to 29 libraries and the BOM. Published RC3 retains its original 16 libraries and BOM, without those two modules. Historical publication results do not extend to the additions.
+See the [RC4 notes](releases/0.1.0-rc.4.md) for changes, migration steps, and known limitations. The release workflow attaches `docs/releases/<version>.md` to the corresponding GitHub Release.
 
 | Task | Read |
 | --- | --- |
@@ -14,6 +12,10 @@ The development build adds optional `export4j-math` and configured-once `export4
 | Inspect completed publications | [Published candidate record](#published-candidate-record) |
 
 ## Published candidate record
+
+`0.1.0-rc.4` was published on November 30, 2026 (Beijing time). The [GitHub Release](https://github.com/mirakyux/export4j/releases/tag/v0.1.0-rc.4) tags build commit `7cff2294ed4b113dd725c917fbdaccb4bfce1dea`, which passed [Windows, Linux, macOS, and test-signing CI](https://github.com/mirakyux/export4j/actions/runs/46369405458).
+
+The [release run](https://github.com/mirakyux/export4j/actions/runs/46369441984) verified 147 signed artifacts from Maven Central. Isolated consumers using Gradle metadata and POM-only resolution both resolved the 29 libraries and the BOM and generated sample documents. The SHA-256 of `maven-central-bundle.zip` is `bd22f979ef6b608e73d47f8387363ed6fbe1866d6ea33adf64eaff9d811eb3b9`. [Remote artifact report](https://github.com/mirakyux/export4j/releases/download/v0.1.0-rc.4/publication-report.json) · [Remote consumer report](https://github.com/mirakyux/export4j/releases/download/v0.1.0-rc.4/consumer-report.json)
 
 The `release` job in the original `0.1.0-rc.3` [publication run](https://github.com/mirakyux/export4j/actions/runs/43349185087) succeeded for build commit `7a912d9d6c4737578ad11d5c9bd4339dae0f9adf`. Maven Central provides all 16 libraries and the BOM at this version. All 82 remote artifacts matched the signed batch and passed signature checks. Both Gradle-metadata and POM-only remote isolated consumption passed. Byte/signature evidence is in `publication-report.json`; consumption is separately recorded in `consumer-report.json`.
 

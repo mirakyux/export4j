@@ -4,7 +4,7 @@ Run Gradle tasks from the repository root. Windows uses `.\gradlew.bat`; Linux/m
 
 ## Development examples
 
-These tasks run against the current repository source. The new public modules and DTO/record binding are not included in published RC3. See [current status](current-status.md) for dependency setup and known limitations.
+These tasks run against the current repository source. The public modules they use and DTO/record binding are available starting with `0.1.0-rc.4`. [Versions and dependencies](current-status.md)
 
 | Task | Output | Guide |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ The [math example](../../examples/src/main/java/com/mirakyux/export4j/examples/M
 
 `math.docx` contains eight standard native OMML equations. `math-edited.docx` changes the first denominator from `2a` to `3a`, preserving others. `math-standard-round-1.docx` through `math-standard-round-3.docx` verify three rounds without project-private metadata. Native Word math APIs require neither a math library nor Office; see [Word math](docx-math-api.md) for supported types.
 
-This academic sample authors equivalent vector and native math representations separately to check layout and native-equation round trips. The development `:examples:math` task separately demonstrates bounded TeX-to-vector/OMML conversion through public `export4j-math` APIs; use [MathContent](rich-content-api.md) to produce PDF and DOCX from the same source. Neither requires a TeX installation. JLaTeXMath 1.0.7 renders vector formulas and is also a runtime dependency of the optional math module. See [dependencies](dependencies.md) for licensing, linking exception, font terms and source distribution, and the [math API](math-api.md) for the exact command subset and budgets. Native Word math-tree I/O requires neither JLaTeXMath nor Office.
+This academic sample authors equivalent vector and native math representations separately to check layout and native-equation round trips. The `:examples:math` task separately demonstrates bounded TeX-to-vector/OMML conversion through public `export4j-math` APIs; use [MathContent](rich-content-api.md) to produce PDF and DOCX from the same source. Neither requires a TeX installation. JLaTeXMath 1.0.7 renders vector formulas and is also a runtime dependency of the optional math module. See [dependencies](dependencies.md) for licensing, linking exception, font terms and source distribution, and the [math API](math-api.md) for the exact command subset and budgets. Native Word math-tree I/O requires neither JLaTeXMath nor Office.
 
 ```powershell
 python scripts/verify_manuweave_math.py

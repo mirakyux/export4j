@@ -1,6 +1,6 @@
 # 研发路线与验收
 
-本文维护项目的阶段目标与验收原则。能力范围见[支持矩阵](capabilities-api.md)，逐项状态见[缺口表](capability-gaps.md)，具体执行顺序见[剩余计划](remaining-capabilities-plan.md#后续扩展推进顺序)。已发布 RC3 与当前开发版的区别、开发补充及已知接入限制统一见[当前状态](current-status.md)。
+本文维护项目的阶段目标与验收原则。能力范围见[支持矩阵](capabilities-api.md)，逐项状态见[缺口表](capability-gaps.md)，具体执行顺序见[剩余计划](remaining-capabilities-plan.md#后续扩展推进顺序)。已发布版本、开发源码及接入限制统一见[当前状态](current-status.md)。
 
 ## 当前推进方向
 
@@ -102,7 +102,7 @@
 
 ## 阶段五：性能、稳定性与正式发布
 
-首批稳定性验证通过 4 线程 24 次 PDF 导出和 2,500 段落实际导出，并完成真实 Edge 表单保存重开、隔离 Maven 调用方、BOM 与 SBOM。这些历史样例不等同于长期压力容量、RSS 测量或发布完成。后续 RC1、RC2、RC3 的远端发布及消费已有独立记录，稳定 API／稳定版和更广应用兼容仍按缺口表推进。
+首批稳定性验证通过 4 线程 24 次 PDF 导出和 2,500 段落实际导出，并完成真实 Edge 表单保存重开、隔离 Maven 调用方、BOM 与 SBOM。这些历史样例不等同于长期压力容量、RSS 测量或发布完成。后续候选版的远端发布及消费见[发布记录](releasing.md#已发布候选记录)。稳定 API／稳定版和更广应用兼容按缺口表推进。
 
 后续补充两端对齐、可选严格中文禁则、富文本标题／列表和常用编写入口。新增 2 线程、6 份各 26 页混合报告，采样独立 JVM 的 Windows 工作集、私有字节和句柄，并验证取消／输出超限恢复。该证据仍属于有界工作负载，不代表长期泄漏或容量保证，见[阶段十三](verification/phase-13-authoring.md)。
 
@@ -136,7 +136,7 @@
 | PDF 编辑、标准及自动恢复 | [扩展表单](verification/phase-94-pdf-extended-forms.md)、[自动恢复](verification/phase-95-pdf-automatic-recovery.md)、[标准](verification/phase-96-pdf-standards.md)、[编辑闭合](verification/phase-97-pdf-editing-standards-recovery-closure.md) |
 | 原生 DOCX、CSS 与兼容门禁 | [阶段一百零三](verification/phase-103-native-docx-semantic-editing.md)、[一百零四](verification/phase-104-html-css-layout.md)、[一百零五](verification/phase-105-publication-and-compatibility.md)、[固定语料](verification/phase-106-security-and-compatibility-corpus.md)、[Windows 应用](verification/phase-107-windows-reader-compatibility.md) |
 | 设计器与业务样例 | [阶段一百零八](verification/phase-108-designer-and-business-scenarios.md)及[当前设计器指南](designer.md)列出的后续交互验收 |
-| 开发版易用性补充 | [字体缓存](verification/font-cache.md)、[源内容](verification/content-blocks.md)、[富内容](verification/rich-content.md)、[统一入口及对象绑定](verification/easy-export.md) |
+| RC4 易用性补充 | [字体缓存](verification/font-cache.md)、[源内容](verification/content-blocks.md)、[富内容](verification/rich-content.md)、[统一入口及对象绑定](verification/easy-export.md) |
 
 每次新增验收都应明确对应源码或制品、输入资源、命令、独立工具及限制。构建、文件结构、渲染、实际阅读器动作和正式发布分别记录，不用同名入口或任务勾选代替证据。
 

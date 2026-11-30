@@ -1,6 +1,6 @@
 # 混合内容与跨格式公式
 
-当前开发版提供 `MathContent`，将明确声明的文本、Markdown 或 HTML 编译一次，同时得到可交给 `DocumentEngine` 的视觉文档和可交给 `DocxAdapter.writeMath` 的原生 Word 数学文档。此入口不包含在已发布 RC3 中。
+从 `0.1.0-rc.4` 起，`MathContent` 将明确声明的文本、Markdown 或 HTML 编译一次，同时得到可交给 `DocumentEngine` 的视觉文档和可交给 `DocxAdapter.writeMath` 的原生 Word 数学文档。
 
 需要字体和全局样式配置一次后直接导出时，使用 [统一入口](easy-export-api.md)。只需要一个目标时，`readVisual`／`compileVisual` 返回视觉文档，`readDocx`／`compileDocx` 返回原生 Word 数学文档，分别只执行对应目标的投影；既有 `read`／`compile` 继续一次编译双目标。DOCX 单目标仍使用共同的受限 TeX 和轮廓准备／几何预算，不等于任意 Word 数学输入。
 

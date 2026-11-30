@@ -8,12 +8,12 @@ const reference = (name, en, zh) => ({ name, en, zh, translated: false });
 export const guideGroups = [
   group('Start here', '开始使用', [
     page('README', 'Documentation', '文档导航'),
+    page('easy-export-api', 'Export PDF and DOCX with the starter', '使用 Starter 导出 PDF 和 DOCX'),
     page('current-status', 'Versions and current status', '版本与当前状态'),
     page('capabilities-api', 'Capabilities', '能力矩阵'),
     page('examples', 'Examples', '示例')
   ]),
   group('Authoring and style', '编写与样式', [
-    page('easy-export-api', 'Configure once, export directly', '配置一次，直接导出'),
     page('authoring-api', 'Author a document', '常用编写'),
     page('content-blocks-api', 'Source content blocks', '源内容块与继承'),
     page('rich-content-api', 'Mixed content and mathematics', '混合内容与跨格式公式'),
@@ -148,7 +148,8 @@ export const guideGroups = [
     page('dependencies', 'Dependencies and licenses', '依赖与许可证'),
     page('releasing', 'Releases', '发布'),
     reference('api-compatibility', 'API compatibility', 'API 兼容'),
-    page('releases/0.1.0-rc.3', 'RC3 candidate notes', 'RC3 候选说明'),
+    page('releases/0.1.0-rc.4', 'RC4 release notes', 'RC4 发布说明'),
+    page('releases/0.1.0-rc.3', 'RC3 release notes', 'RC3 发布说明'),
     page('releases/0.1.0-rc.2', 'RC2 release notes', 'RC2 说明'),
     page('capability-gaps', 'Remaining capabilities', '剩余能力'),
     page('verification/README', 'Verification index', '验收导航'),

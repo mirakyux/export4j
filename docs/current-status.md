@@ -6,17 +6,16 @@
 
 | 版本 | 获取方式 | 使用前确认 |
 | --- | --- | --- |
-| `0.1.0-rc.3` | Maven Central，16 个库及 BOM | 已发布候选，尚无稳定版；依赖与变化见 [RC3 说明](releases/0.1.0-rc.3.md) |
-| `develop`／`0.1.0-SNAPSHOT` | 从源码构建；默认本地仓库为 `build/repository/` | 当前包含 29 个库及 BOM，新增模块不在已发布 RC3 中；构建和消费见[发布规范](releasing.md#本地验证流程) |
+| `0.1.0-rc.4` | Maven Central，29 个库及 BOM | 当前发布候选。依赖选择和升级步骤见 [RC4 说明](releases/0.1.0-rc.4.md) |
+| `0.1.0-rc.3` | Maven Central，16 个库及 BOM | 历史发布候选。功能范围见 [RC3 说明](releases/0.1.0-rc.3.md) |
+| `develop`／`0.1.0-SNAPSHOT` | 从源码构建，默认本地仓库为 `build/repository/` | 适用于验证当前源码。构建和消费见[发布规范](releasing.md#本地验证流程) |
 | `0.0.0-verification-*` | 验收记录中指定的本地隔离仓库 | 用于锁定一次测试的制品和摘要，不是可从 Central 安装的正式版本 |
 
-Java 基线为 21。BOM 只对齐同批模块版本；不要把开发模块与 RC3 BOM 混用。`export4j-designer` 是可选本地应用，`examples` 是示例工程，两者均不进入库发布和 BOM。
+Java 基线为 21。BOM 对齐同批模块版本。`export4j-designer` 是可选本地应用，`examples` 是示例工程，两者均不进入库发布和 BOM。
 
-## 开发版新增入口
+## RC4 新增入口
 
-以下内容已经进入开发源码，但不属于 RC3 的发布范围。
-
-| 需求 | 开发版入口 | 使用条件与证据 |
+| 需求 | 入口 | 使用条件与证据 |
 | --- | --- | --- |
 | 一次配置字体与样式，导出 PDF／DOCX | [`export4j-starter`／`Export4j`](easy-export-api.md) | PDF 可使用已安装字体，普通 DOCX 可在无字体包时导出。XML 支持分节与页眉页脚，也可直接导出 Java `Document`。[验收](verification/easy-export.md) |
 | 单格式导出 Java `Document` | `export4j-starter-pdf` 的 `PdfExport`，或 `export4j-adapter-docx` 的 `DocxExport` | 模板、Web 和公式按输入需要另行引入。 [模块选择](easy-export-api.md#按输出格式选择依赖) |
@@ -38,6 +37,6 @@ Java 基线为 21。BOM 只对齐同批模块版本；不要把开发模块与 R
 
 ## 如何阅读验收资料
 
-最近的[架构优化接入验收](verification/architecture-convergence.md)完成于 2026-11-20：2,762 项 Java 测试、SNAPSHOT 与本地临时签名版本的两种元数据消费、单 starter 装配及新增 23 页 PDF 双引擎检查通过；DOCX 完成标准结构检查，独立阅读器未执行。对象绑定的历史专项验收见[统一入口记录](verification/easy-export.md#2026-11-14-dto-record-绑定补齐)。各数字对应其指定源码和本地制品，不代表远程发布。
+[架构优化接入验收](verification/architecture-convergence.md)的 2026-11-20 批次通过 2,762 项 Java 测试、SNAPSHOT 与本地临时签名版本的两种元数据消费、单 starter 装配及新增 23 页 PDF 双引擎检查。该批 DOCX 验收范围为标准结构检查。对象绑定的专项验收见[统一入口记录](verification/easy-export.md#2026-11-14-dto-record-绑定补齐)。正式发布证据见[已发布候选记录](releasing.md#已发布候选记录)。
 
 [验收导航](verification/README.md)按主题连接实际证据；阶段文件保留各自日期、输入、工具与限制。[ADR](adr/README.md)解释设计取舍，“已采纳”不等于已经完成全部输出验收。发布到 Central、文档站部署和搜索引擎收录是分别验证的结果。

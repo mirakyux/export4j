@@ -2,7 +2,7 @@
 
 `ContentOptions` declares font roles, color, paragraph geometry and parsing choices for each source block. Undeclared properties inherit independently from global defaults or an enclosing scope. `ContentImporter` compiles explicitly selected text, Markdown or HTML into the existing semantic model before layout.
 
-This API belongs to the development version and is not included in published `0.1.0-rc.3`. See the [verification record (Chinese)](../verification/content-blocks.md) for the current acceptance status. [Mixed content and cross-format mathematics](rich-content-api.md) covers mixed Markdown/HTML and one compilation for PDF and native Word equations.
+The source block API is available from `0.1.0-rc.4`. One compilation can prepare mixed Markdown and HTML for PDF and native Word equations. [Mixed content and cross-format mathematics](rich-content-api.md) · [Verification record (Chinese)](../verification/content-blocks.md)
 
 ## Modules and entry points
 
@@ -13,7 +13,7 @@ This API belongs to the development version and is not included in published `0.
 | `export4j-adapter-template`: `XmlTemplate` | XML root defaults, `scope` and `content`, using an explicitly supplied parser during binding |
 | Optional `export4j-math`: `TexMath.processor()` | The built-in bounded formula processor; applications need not implement formula recognition or outline rendering |
 
-Align these modules with the same development BOM version. Formula-free inputs do not require `export4j-math`. When formulas are enabled, explicitly install `.formulaProcessor(TexMath.processor())`. Output still requires physical fonts and named roles in `DocumentEngine`; there is no system-font discovery or synthetic bold/italic.
+Use the same-version Export4j BOM to align these modules. Formula-free inputs do not require `export4j-math`. When formulas are enabled, explicitly install `.formulaProcessor(TexMath.processor())`. Output still requires physical fonts and named roles in `DocumentEngine`; there is no system-font discovery or synthetic bold/italic.
 
 ## Java defaults and local overrides
 

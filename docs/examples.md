@@ -4,7 +4,7 @@
 
 ## 开发版示例
 
-这些任务使用当前仓库源码，新增公共模块及 DTO／record 绑定未包含在已发布 RC3 中。依赖获取方式和已知限制见[当前状态](current-status.md)。
+这些任务从当前仓库源码运行。所用公共模块及 DTO／record 绑定自 `0.1.0-rc.4` 提供。[版本与依赖](current-status.md)
 
 | 示例任务 | 输出目录 | 阅读入口 |
 | --- | --- | --- |
@@ -81,7 +81,7 @@
 
 `math.docx` 包含 8 条标准 OMML 原生公式，`math-edited.docx` 演示把第一条公式的分母从 `2a` 修改为 `3a`，其他公式保持。`math-standard-round-1.docx` 至 `math-standard-round-3.docx` 验证不依赖项目私有元数据的三轮读写。Word 原生公式 API 不依赖数学库或 Office；用法及受支持的类型见[数学 API](docx-math-api.md)。
 
-这个学术样例分别编写等价的矢量与原生数学表示，用于检查排版和原生公式读写。当前开发版的 `:examples:math` 另行演示公共 `export4j-math` 的受限 TeX→矢量／OMML 转换；同一源内容生成 PDF 和 DOCX 使用 [MathContent](rich-content-api.md)。两者均无需安装 TeX。JLaTeXMath 1.0.7 用于矢量排版，当前也属于可选数学模块的运行依赖，许可、链接例外、字体条款和源包分发见[依赖说明](dependencies.md)；命令子集和预算以[公式 API](math-api.md)为准。原生 Word 数学树读写不依赖 JLaTeXMath 或 Office。
+这个学术样例分别编写等价的矢量与原生数学表示，用于检查排版和原生公式读写。`:examples:math` 另行演示公共 `export4j-math` 的受限 TeX→矢量／OMML 转换；同一源内容生成 PDF 和 DOCX 使用 [MathContent](rich-content-api.md)。两者均无需安装 TeX。JLaTeXMath 1.0.7 用于矢量排版，当前也属于可选数学模块的运行依赖，许可、链接例外、字体条款和源包分发见[依赖说明](dependencies.md)；命令子集和预算以[公式 API](math-api.md)为准。原生 Word 数学树读写不依赖 JLaTeXMath 或 Office。
 
 ```powershell
 python scripts/verify_manuweave_math.py

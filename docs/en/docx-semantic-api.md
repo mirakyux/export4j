@@ -25,7 +25,7 @@ Real Word open/edit/save/reopen results for new files appear in [phase 107 (Chin
 
 ## Font families and object line spacing
 
-The development version can explicitly declare all four Word font slots and associate a complete script-family profile with semantic roles:
+From RC4, the adapter can explicitly declare all four Word font slots and associate a complete script-family profile with semantic roles:
 
 ```java
 import com.mirakyux.export4j.adapter.docx.DocxAdapter;

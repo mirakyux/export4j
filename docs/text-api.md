@@ -1,6 +1,6 @@
 # 字体和文本 API
 
-当前开发版的 `TrueTypeFontLoader.load` 默认复用相同内容的不可变字体，并在空闲后释放缓存引用；容量、期限、主动清空和 PDF 解析池见[字体缓存](font-cache-api.md)。
+从 RC4 起，`TrueTypeFontLoader.load` 默认复用相同内容的不可变字体，并在空闲后释放缓存引用；容量、期限、主动清空和 PDF 解析池见[字体缓存](font-cache-api.md)。
 
 多脚本、缺字替换后的原文簇、双向续行及阅读器搜索／选区实测见[文字语料](text-corpus-api.md)和 [ADR-0026](adr/0026-source-clusters-and-shaping-context.md)。查询成功、逻辑原文与逐字选区几何分别判断；轮廓锚点不提供通用提取或精确选区保证。
 

@@ -49,8 +49,9 @@ const content = computed(() => isChinese.value ? {
   support: '查看完整能力矩阵',
   supportHref: '/zh/docs/capabilities-api',
   baseline: 'Java 21 · Apache-2.0 · 无需 Office 或浏览器进程',
-  candidate: '当前为候选版本，API 仍可能调整。',
-  release: 'RC3 发布说明',
+  candidate: '当前版本为 0.1.0-rc.4，API 仍可能调整。',
+  release: 'RC4 发布说明',
+  releaseHref: '/zh/docs/releases/0.1.0-rc.4',
   startHref: '/zh/getting-started',
   exampleAnchor: '#java-使用示例'
 } : {
@@ -95,8 +96,9 @@ const content = computed(() => isChinese.value ? {
   support: 'Explore the capability matrix',
   supportHref: '/docs/capabilities-api',
   baseline: 'Java 21 · Apache-2.0 · No Office or browser process required',
-  candidate: 'Currently a release candidate. APIs may change.',
-  release: 'RC3 release notes',
+  candidate: 'The current release candidate is 0.1.0-rc.4. APIs may change.',
+  release: 'RC4 release notes',
+  releaseHref: '/docs/releases/0.1.0-rc.4',
   startHref: '/getting-started',
   exampleAnchor: '#java-example'
 })
@@ -199,6 +201,6 @@ async function copyCode() {
       <a class="text-link support-link" :href="withBase(content.supportHref)">{{ content.support }} <span aria-hidden="true">→</span></a>
     </section>
 
-    <div class="home-baseline"><p>{{ content.baseline }}</p><p>{{ content.candidate }} <a href="https://github.com/mirakyux/export4j/releases/tag/v0.1.0-rc.3">{{ content.release }}</a></p></div>
+    <div class="home-baseline"><p>{{ content.baseline }}</p><p>{{ content.candidate }} <a :href="withBase(content.releaseHref)">{{ content.release }}</a></p></div>
   </div>
 </template>

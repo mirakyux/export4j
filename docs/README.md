@@ -9,11 +9,11 @@ Export4j 支持通过 Java 或模板编写文档，也提供已有文件的导�
 | 目标 | 阅读顺序 |
 | --- | --- |
 | 使用 Maven Central 中的候选版本 | [发布版快速开始](../README.zh-CN.md#快速开始) → [常用编写](authoring-api.md) |
-| 评估当前开发版，减少调用配置 | [当前状态](current-status.md) → [统一 PDF／DOCX 入口](easy-export-api.md) → [开发版示例](examples.md#开发版示例) |
+| 配置一次，导出 PDF／DOCX | [统一 PDF／DOCX 入口](easy-export-api.md) → [示例索引](examples.md) |
 | 把业务对象绑定到 XML 模板 | [XML 模板](xml-template-api.md) → [DTO／record 绑定规则](xml-template-api.md#java-对象绑定) |
 | 先查看效果或编辑模板 | [示例索引](examples.md) → [本地设计器](designer.md) |
 
-已发布 RC3 与当前 `develop` 的模块和 API 范围不同，开发版指南中的新增能力不能直接套用到 RC3 依赖。
+RC4 提供统一入口和单格式接入。从 RC3 升级时，按迁移表更新所用依赖及 Java 导入。[RC4 说明](releases/0.1.0-rc.4.md#从-rc3-升级)
 
 ## 按任务阅读
 

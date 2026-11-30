@@ -228,7 +228,7 @@ ManuWeave 学术示例的目录及排版事实取自 [jiassia/manuweave](https:/
 
 `export4j-math-core` 与数学示例引入 `org.scilab.forge:jlatexmath:1.0.7` 主 JAR，关闭其传递字体附加包；核心模块不依赖它。数学模块仅向公共 API 暴露 Export4j 自有类型，内部复用既有 CommonMark、矢量资源和 DOCX 数学树。JLaTeXMath 许可为 GPL-2.0-or-later，附带上游原始链接例外；不将其误记为 LGPL 或另一个 SPDX 例外。内置数学字体另保留原有条款，完整原文见 [JLaTeXMath 许可目录](../third-party/licenses/jlatexmath-1.0.7/)。未修改上游类或字体。
 
-`export4j-math-core` 的二进制 JAR 在 `META-INF/third-party/source/` 携带固定上游 sources JAR 和[原始构建 POM](../third-party/jlatexmath-source-build/)，保证直接取得 Maven 二进制的调用方也取得对应源码材料；示例分发包在 `third-party/source/` 另携带相同材料。版本、源包及二进制摘要受 Gradle 严格校验约束，分发验证器独立核对内嵌源包摘要和构建 POM 字节。JLaTeXMath 进入 `export4j-math-core` 的运行 POM 和库运行 SBOM，BOM 对齐数学模块的自研版本，不管理第三方依赖；未选择数学模块的核心调用方不因此引入它。Word 原生数学的 ZIP／XML 读写仍由 DOCX 适配器使用 JDK 自行完成；TeX 到原生数学树的受限解析也不调用 JLaTeXMath，具体边界见[公式 API](math-api.md)。Office 仅用于独立兼容性验收。该公共模块属于后续开发，已发布 RC3 不包含它。
+`export4j-math-core` 的二进制 JAR 在 `META-INF/third-party/source/` 携带固定上游 sources JAR 和[原始构建 POM](../third-party/jlatexmath-source-build/)，保证直接取得 Maven 二进制的调用方也取得对应源码材料；示例分发包在 `third-party/source/` 另携带相同材料。版本、源包及二进制摘要受 Gradle 严格校验约束，分发验证器独立核对内嵌源包摘要和构建 POM 字节。JLaTeXMath 进入 `export4j-math-core` 的运行 POM 和库运行 SBOM，BOM 对齐数学模块的自研版本，不管理第三方依赖；未选择数学模块的核心调用方不因此引入它。Word 原生数学的 ZIP／XML 读写仍由 DOCX 适配器使用 JDK 自行完成；TeX 到原生数学树的受限解析也不调用 JLaTeXMath，具体边界见[公式 API](math-api.md)。Office 仅用于独立兼容性验收。数学模块自 `0.1.0-rc.4` 起纳入分发。
 
 根目录 [LICENSE](../LICENSE) 使用 Apache 官方全文，适用于项目自研部分。第三方代码与资源保留原有声明。
 

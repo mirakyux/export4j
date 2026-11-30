@@ -39,7 +39,7 @@ The example assumes explicit Chinese fonts on engine and a supplied outputPath. 
 
 ## Reusing parsed syntax
 
-The development version supports `XmlTemplate.prepare(String)`/`prepare(Reader)` followed by `compile(XmlTemplate.Syntax)` with the current execution configuration:
+Starting with `0.1.0-rc.4`, use `XmlTemplate.prepare(String)` or `prepare(Reader)` to save parsed syntax. Then use `compile(XmlTemplate.Syntax)` to apply the current configuration.
 
 ```java
 var syntax = XmlTemplate.builder()
@@ -58,7 +58,7 @@ Existing `compile(String/Reader)` still returns a `DocumentTemplate` through the
 
 ## Java objects
 
-The development version adds `DocumentTemplate.render(Object)` for a record or JavaBean root. Nested objects can mix with Maps and Lists without converting through JSON. `renderWithPageRegions`, `renderSections`, `renderComplete`, and the unified `Export4j.xml(template, data)` entry use the same rules; existing `Map<String, ?>` overloads remain available.
+Starting with `0.1.0-rc.4`, use `DocumentTemplate.render(Object)` for a record or JavaBean root. Nested objects can mix directly with Maps and Lists. `renderWithPageRegions`, `renderSections`, `renderComplete`, and `Export4j.xml(template, data)` use the same rules. Use the `Map<String, ?>` overloads for map data.
 
 ```java
 record InspectionItem(String name, String result) {}

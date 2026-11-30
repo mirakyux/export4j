@@ -6,17 +6,16 @@ This page separates the published candidate, development source, and historical 
 
 | Version | Where to obtain it | Before using it |
 | --- | --- | --- |
-| `0.1.0-rc.3` | Maven Central, 16 libraries and the BOM | A published release candidate; no stable release yet. See the [RC3 notes](releases/0.1.0-rc.3.md) |
-| `develop` / `0.1.0-SNAPSHOT` | Build from source; the default local repository is `build/repository/` | Currently 29 libraries and the BOM. Added modules are absent from published RC3; see [local build and consumption](releasing.md#local-verification) |
+| `0.1.0-rc.4` | Maven Central, 29 libraries and the BOM | Current candidate. See the [RC4 notes](releases/0.1.0-rc.4.md) for dependency selection and migration |
+| `0.1.0-rc.3` | Maven Central, 16 libraries and the BOM | Previous candidate. See the [RC3 notes](releases/0.1.0-rc.3.md) for feature coverage |
+| `develop` / `0.1.0-SNAPSHOT` | Build from source. The default local repository is `build/repository/` | To evaluate the current source, follow [local build and consumption](releasing.md#local-verification) |
 | `0.0.0-verification-*` | The isolated local repository named in a verification record | Identifies one tested artifact batch and its hashes; it is not a release installable from Central |
 
-Java 21 is required. A BOM aligns modules from the same batch; do not combine development modules with the RC3 BOM. The optional local `export4j-designer` application and `examples` project are excluded from library publication and the BOM.
+Java 21 is required. A BOM aligns modules from the same batch. The optional local `export4j-designer` application and `examples` project are excluded from library publication and the BOM.
 
-## Added in development
+## Added in RC4
 
-These features are in the development source and are outside the RC3 publication scope.
-
-| Need | Development entry | Conditions and evidence |
+| Need | API | Conditions and evidence |
 | --- | --- | --- |
 | Configure fonts/styles once and export PDF/DOCX | [`export4j-starter` / `Export4j`](easy-export-api.md) | PDF can use installed fonts. Ordinary DOCX can export without font packages. XML supports sections, headers, and footers, and Java callers can export a `Document` directly. [Verification (Chinese)](../verification/easy-export.md) |
 | Export a Java `Document` to one format | `PdfExport` in `export4j-starter-pdf` or `DocxExport` in `export4j-adapter-docx` | Select template, Web, and formula modules according to the input. [Module selection](easy-export-api.md#select-dependencies-by-output-format) |
@@ -24,6 +23,7 @@ These features are in the development source and are outside the RC3 publication
 | Declare per-block fonts, colors, parsing, and inherited defaults | [Source content blocks](content-blocks-api.md) | Java/XML select text, Markdown, or HTML explicitly, with formula/table switches. [Verification (Chinese)](../verification/content-blocks.md) |
 | Recognize formulas and compile format-specific representations | [`export4j-math`](math-api.md) and [mixed content](rich-content-api.md) | Bounded TeX/Markdown, vector PDF and native Word mathematics; no OCR or full LaTeX execution. [Verification (Chinese)](../verification/rich-content.md) |
 | Reuse fonts across exports and release idle entries | [Font caching](font-cache-api.md) | Bounded caches and parser leases, separate from PDFBox's system-font disk cache. [Lifecycle verification (Chinese)](../verification/font-cache.md) |
+| Reuse parsed XML syntax | [`XmlTemplate.Syntax` / `Export4j.prepareXml`](xml-template-api.md#reusing-parsed-syntax) | Each execution applies its theme, resources, parser, data, and budgets. [Verification (Chinese)](../verification/architecture-convergence.md) |
 
 The [browser playground](documentation-site.md#browser-template-playground) edits XML/JSON with an approximate preview. Java object binding runs in the JVM. Use the [local designer](designer.md) for Java-engine previews, resource bundles, and exports.
 
@@ -37,6 +37,6 @@ See the [capability gaps](capability-gaps.md) for pending platform coverage, sta
 
 ## Read verification records
 
-The object-binding batch recorded on 2026-11-14 passed 2,714 Java tests, four isolated-consumer routes, and independent checks of 35 PDFs and 30 DOCX files. See [that batch's record (Chinese)](../verification/easy-export.md#2026-11-14-dto-record-绑定补齐). These figures describe its source and local artifacts, not later commits or a remote publication.
+The object-binding batch recorded on 2026-11-14 passed 2,714 Java tests, four isolated-consumer routes, and independent checks of 35 PDFs and 30 DOCX files. See [that batch's local verification (Chinese)](../verification/easy-export.md#2026-11-14-dto-record-绑定补齐) and the [published candidate records](releasing.md#published-candidate-record).
 
 The [verification index](verification/README.md) connects topics to evidence. Stage records retain their original dates, inputs, tools, and limits. [ADRs (Chinese)](../adr/README.md) explain decisions; acceptance of a design does not prove complete output verification. Central publication, website deployment, and search-engine indexing are separate results.

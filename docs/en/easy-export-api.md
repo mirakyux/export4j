@@ -1,24 +1,24 @@
 # Configure once, export directly
 
-The development module `export4j-starter` provides the `Export4j` entry point for exporting text, Markdown, HTML, XML templates, or a Java `Document` to PDF/DOCX. Applications can use installed fonts or configure fonts, styles, and shared images at startup. Published `0.1.0-rc.3` does not contain this module.
+Starting with `0.1.0-rc.4`, `export4j-starter` provides the `Export4j` entry point for exporting text, Markdown, HTML, XML templates, or a Java `Document` to PDF or DOCX. Applications can use installed fonts or configure fonts, styles, and shared images at startup. [RC4 notes](releases/0.1.0-rc.4.md)
 
 ## One dependency and a minimal call
 
-A single dependency with an explicit version is sufficient for this entry point. `<development-version>` identifies the actual development build:
+In Gradle, declare a single dependency with its version.
 
 ```kotlin
 dependencies {
-    implementation("com.mirakyux.export4j:export4j-starter:<development-version>")
+    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.4")
 }
 ```
 
-Maven applications can use the same coordinate and set `export4j.version` to the actual development version. The starter works without a separately declared BOM. See the [release guide](releasing.md) for building a local Maven repository.
+Maven resolves the same coordinate from Central.
 
 ```xml
 <dependency>
   <groupId>com.mirakyux.export4j</groupId>
   <artifactId>export4j-starter</artifactId>
-  <version>${export4j.version}</version>
+  <version>0.1.0-rc.4</version>
 </dependency>
 ```
 

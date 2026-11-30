@@ -1,6 +1,6 @@
 # Mixed content and cross-format mathematics
 
-The current development version adds `MathContent`: one explicit source compilation produces both a visual `Document` and a native `DocxMathDocument`. This API is not part of published RC3.
+Starting with `0.1.0-rc.4`, `MathContent` compiles one source to both a visual `Document` and a native `DocxMathDocument`.
 
 Use the [configured-once entry](easy-export-api.md) to declare fonts and global styles once and export directly. For one target, `readVisual`/`compileVisual` return the visual document, while `readDocx`/`compileDocx` return native Word mathematics; only the selected projection executes. Existing `read`/`compile` keep their single-parse, dual-target contract. DOCX-only still uses the shared bounded TeX, outline preparation and geometry budgets; it does not accept arbitrary Word mathematics.
 

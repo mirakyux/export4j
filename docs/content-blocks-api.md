@@ -2,7 +2,7 @@
 
 `ContentOptions` 为每个源内容块声明字体角色、颜色、段落排版和解析方式；未声明的属性逐项继承全局或外层作用域。`ContentImporter` 在编写／模板绑定阶段把明确的文本、Markdown 或 HTML 源转换为既有语义块，再交给布局和输出后端。
 
-此功能属于当前开发版，不包含在已发布的 `0.1.0-rc.3` 中。本批实际验证状态见[验收记录](verification/content-blocks.md)。混合 Markdown／HTML 与一次编译 PDF／原生 Word 数学的入口见[混合内容与跨格式公式](rich-content-api.md)。
+源内容块 API 自 `0.1.0-rc.4` 提供。[验收记录](verification/content-blocks.md)混合 Markdown／HTML 与一次编译 PDF／原生 Word 数学的入口见[混合内容与跨格式公式](rich-content-api.md)。
 
 ## 模块与入口
 
@@ -13,7 +13,7 @@
 | `export4j-adapter-template`：`XmlTemplate` | 编译 XML 根默认值、`scope` 和 `content`，在绑定时调用显式装配的解析器 |
 | 可选 `export4j-math`：`TexMath.processor()` | 提供内置的受限公式处理器；使用端无需自行维护识别和轮廓渲染代码 |
 
-使用与当前开发制品一致的 BOM 版本，并按入口引入模块。公式关闭时无需引入 `export4j-math`；开启公式时显式配置 `.formulaProcessor(TexMath.processor())`。输出仍需在 `DocumentEngine` 中提供物理字体及具名字体角色，不扫描系统字体，也不合成粗斜体。
+使用同版本的 Export4j BOM，并按入口引入模块。公式关闭时无需引入 `export4j-math`；开启公式时显式配置 `.formulaProcessor(TexMath.processor())`。输出仍需在 `DocumentEngine` 中提供物理字体及具名字体角色，不扫描系统字体，也不合成粗斜体。
 
 ## Java：全局默认与单块覆盖
 

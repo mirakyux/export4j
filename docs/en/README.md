@@ -9,11 +9,11 @@ See the [FAQ](../faq.md) or [Chinese FAQ](../faq.zh-CN.md) for selection, runtim
 | Goal | Reading order |
 | --- | --- |
 | Use the candidate on Maven Central | [Published quick start](../../README.md#getting-started) → [Authoring](authoring-api.md) |
-| Evaluate development APIs with less setup | [Current status](current-status.md) → [Unified PDF/DOCX entry](easy-export-api.md) → [Development examples](examples.md#development-examples) |
+| Configure once and export PDF or DOCX | [Unified PDF/DOCX entry](easy-export-api.md) → [Example index](examples.md) |
 | Bind business objects to XML templates | [XML templates](xml-template-api.md) → [DTO/record binding rules](xml-template-api.md#java-objects) |
 | Inspect output or edit templates | [Examples](examples.md) → [Local designer](designer.md) |
 
-Published RC3 and current `develop` have different module and API scopes. New development APIs require a matching source build or local artifact.
+RC4 provides the unified entry point and single-format dependencies. If you are upgrading from RC3, check the dependency and import changes. [RC4 migration](releases/0.1.0-rc.4.md#upgrade-from-rc3)
 
 ## Read by task
 

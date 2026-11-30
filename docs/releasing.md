@@ -1,10 +1,8 @@
 # 版本与发布规范
 
-`0.1.0-rc.3` 已发布到 Maven Central，当前尚无稳定版。开发默认坐标仍为 `com.mirakyux.export4j:export4j-*:0.1.0-SNAPSHOT`。本地构建、签名、Central 发布和远端消费分别验收。
+`0.1.0-rc.4` 已发布到 Maven Central，包含 29 个库和 BOM。当前尚无稳定版。开发构建默认使用 `0.1.0-SNAPSHOT`。
 
-已发布候选的变化及已知限制见 [0.1.0-rc.3 说明](releases/0.1.0-rc.3.md)。工作流会把 `docs/releases/<版本>.md` 中的说明附入对应 GitHub Release；具体发布状态以 Central 及工作流结果为准。
-
-当前开发构建新增可选 `export4j-math` 和统一导出入口 `export4j-starter`，开发分发包含 29 个库与 BOM；已发布 RC3 仍为其原来的 16 个库与 BOM，不包含这两个模块。下述历史验收记录不扩展到新增功能。
+功能变化、迁移步骤及已知限制见 [RC4 说明](releases/0.1.0-rc.4.md)。发布工作流会将 `docs/releases/<版本>.md` 附入对应的 GitHub Release。
 
 | 任务 | 阅读入口 |
 | --- | --- |
@@ -14,6 +12,10 @@
 | 核对已完成的发布 | [已发布候选记录](#已发布候选记录) |
 
 ## 已发布候选记录
+
+`0.1.0-rc.4` 于 2026-11-30（北京时间）发布。[GitHub Release](https://github.com/mirakyux/export4j/releases/tag/v0.1.0-rc.4) 的标签指向构建提交 `7cff2294ed4b113dd725c917fbdaccb4bfce1dea`。该提交通过 [Windows、Linux、macOS 和签名演练 CI](https://github.com/mirakyux/export4j/actions/runs/46369405458)。
+
+[正式发布运行](https://github.com/mirakyux/export4j/actions/runs/46369441984)核对了 Maven Central 的 147 项签名制品，Gradle 元数据及仅 POM 两种隔离调用方均解析了 29 个库与 BOM 并生成样例。分发包 `maven-central-bundle.zip` 的 SHA-256 为 `bd22f979ef6b608e73d47f8387363ed6fbe1866d6ea33adf64eaff9d811eb3b9`。结果见 [远端制品报告](https://github.com/mirakyux/export4j/releases/download/v0.1.0-rc.4/publication-report.json)和[消费报告](https://github.com/mirakyux/export4j/releases/download/v0.1.0-rc.4/consumer-report.json)。
 
 `0.1.0-rc.3` 的[原发布运行](https://github.com/mirakyux/export4j/actions/runs/43349185087)中，`release` 任务成功，构建提交为 `7a912d9d6c4737578ad11d5c9bd4339dae0f9adf`。Maven Central 已提供同版本的 16 个库与 BOM；同批 82 项制品的远端字节和签名均通过校验，Gradle 元数据及仅 POM 两种远端隔离消费均通过。字节与签名证据来自 `publication-report.json`，消费证据另见 `consumer-report.json`。
 

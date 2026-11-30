@@ -11,7 +11,7 @@ Export4j 是面向报告、发票、表单和结构化文档的开源 **Java PDF
 
 可导入明确子集内的 PDF、DOCX、HTML 和 Markdown 内容，编辑后转换为其他格式，并对不兼容特性执行明确策略。可保存 XML 模板，也可恢复已保存的受支持文档模型，继续编辑与导出。
 
-**候选版本 [`0.1.0-rc.3` 已发布到 Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.3)。** 当前尚无稳定版，API 仍可能调整。接入前请查看[版本说明](docs/releases/0.1.0-rc.3.md)、[格式限制](#格式支持与限制)和[能力矩阵](docs/capabilities-api.md)。
+**候选版本 `0.1.0-rc.4`** 已发布到 Maven Central。API 在稳定版前仍可能调整。[Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.4) · [发布说明与 RC3 迁移](docs/releases/0.1.0-rc.4.md) · [格式限制](#格式支持与限制)
 
 ## 目录
 
@@ -43,18 +43,39 @@ Export4j 是面向报告、发票、表单和结构化文档的开源 **Java PDF
 | PDF 安全与标准 | AES-256、选定 PDF/A 等级、PDF/UA-1 及 PAdES B／T／LT／LTA；密钥、信任和验证资料显式提供 |
 | 大文档 | 流式长表、用于总数／引用的显式重放、可选磁盘索引 PDF、执行预算、取消及原子文件输出 |
 
-先确认所用版本，再选择入口：
-
-| 版本 | 使用入口 |
-| --- | --- |
-| 已发布 `0.1.0-rc.3` | 使用下方快速开始中的 `DocumentEngine` 及按需模块。 |
-| 当前 `develop` | 文本、Markdown、HTML、XML 或 Java `Document` 均可导出 PDF／DOCX。PDF 可使用已安装字体，普通 DOCX 可在无字体包时导出。XML 可直接绑定 Map、DTO 和 record。[统一导出入口](docs/easy-export-api.md) |
-
-开发版还提供[源内容块与配置继承](docs/content-blocks-api.md)、[有界字体缓存](docs/font-cache-api.md)和[可选公式解析](docs/math-api.md)。这些新增能力未包含在已发布 RC3 中。版本边界及已知限制见[当前状态](docs/current-status.md)，配置方式见 [API 索引](docs/README.md)。
+RC4 提供统一的 PDF／DOCX 导出入口、Map／DTO／record 的直接 XML 绑定、按块配置、有界字体缓存和可选公式解析。[当前状态](docs/current-status.md) · [API 索引](docs/README.md)
 
 ## 快速开始
 
-环境要求：**JDK 21**，生成文档无需安装 Office 或浏览器。通过已发布的 BOM 对齐模块版本；以下依赖可运行下方的 PDF 示例。
+使用 **JDK 21**。统一入口只需一个依赖。Maven 项目添加 `com.mirakyux.export4j:export4j-starter:0.1.0-rc.4`。
+
+```kotlin
+repositories { mavenCentral() }
+dependencies {
+    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.4")
+}
+```
+
+```java
+import com.mirakyux.export4j.Export4j;
+import java.io.IOException;
+import java.nio.file.Path;
+
+public class StarterExample {
+    public static void main(String[] args) throws IOException {
+        try (var export = Export4j.builder().build()) {
+            export.text("项目报告").pdf(Path.of("report.pdf"));
+            export.markdown("# 项目报告").docx(Path.of("report.docx"));
+        }
+    }
+}
+```
+
+PDF 示例使用本机已安装字体，运行环境需有覆盖正文字符的字体。需要跨机器复现 PDF 版式时，可显式提供字体。普通 DOCX 声明字体族，阅读端从已安装字体中选择。已有 Java `Document` 时，可分别使用 `export4j-starter-pdf` 和 `export4j-adapter-docx` 导出 PDF 与 DOCX。[统一入口指南](docs/easy-export-api.md)
+
+### DocumentEngine 示例依赖
+
+下方完整 Java 示例使用 `export4j-components` 和 `export4j-backend-pdf`，通过 BOM 对齐版本。
 
 Maven：
 
@@ -64,7 +85,7 @@ Maven：
     <dependency>
       <groupId>com.mirakyux.export4j</groupId>
       <artifactId>export4j-bom</artifactId>
-      <version>0.1.0-rc.3</version>
+      <version>0.1.0-rc.4</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -87,13 +108,13 @@ Gradle Kotlin DSL：
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.3"))
+    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.4"))
     implementation("com.mirakyux.export4j:export4j-components")
     implementation("com.mirakyux.export4j:export4j-backend-pdf")
 }
 ```
 
-其他适配器和后端按需加入，BOM 统一约束全部 16 个发布库。可选模板设计器通过源码运行，不包含在 BOM 中。
+BOM 统一约束全部 29 个发布库。其他适配器和后端按需加入。可选模板设计器通过源码运行。
 
 运行仓库示例时克隆源码。首次构建需要访问 Gradle 分发与 Maven Central；仓库已包含 Gradle Wrapper。
 
@@ -121,7 +142,7 @@ bash ./gradlew :examples:authoring :examples:xmlTemplates :examples:production
 | 示例 | 输出目录 | 演示内容 |
 | --- | --- | --- |
 | `:examples:authoring` | `examples/build/authoring/` | Java 编写与语义 DOCX |
-| `:examples:easyExport` | `examples/build/easy-export/` | 开发版：一次字体／样式配置，正文 XML 直接绑定 Map／DTO／record，输出 PDF／DOCX |
+| `:examples:easyExport` | `examples/build/easy-export/` | 一次配置字体与样式，XML 直接绑定 Map／DTO／record，输出 PDF／DOCX |
 | `:examples:xmlTemplates` | `examples/build/xml-templates/` | XML 报告与数据绑定 |
 | `:examples:manuWeave` | `examples/build/manuweave/` | ManuWeave 全部 286 个学术模板配置，各自输出 PDF 与格式差异报告 |
 | `:examples:manuWeaveMath` | `examples/build/manuweave-math/` | PDF／SVG 矢量数学排版与 Word 原生可编辑公式 |
@@ -140,7 +161,7 @@ bash ./gradlew :examples:authoring :examples:xmlTemplates :examples:production
 
 ## Java 使用示例
 
-在配置好上述 RC3 依赖的应用中，将完整类保存为 `src/main/java/QuickStart.java`。在运行目录下的 `assets/fonts/` 中准备 `LiberationSans-Regular.ttf` 和 `LXGWWenKaiTC-Regular.ttf`，或将路径改为自行提供的授权字体。[仓库字体样例](assets/fonts/README.md)提供这两个文件。
+配置 `DocumentEngine` 示例依赖后，将完整类保存为 `src/main/java/QuickStart.java`。在运行目录下的 `assets/fonts/` 中准备 `LiberationSans-Regular.ttf` 和 `LXGWWenKaiTC-Regular.ttf`，或将路径改为自行提供的授权字体。[仓库字体样例](assets/fonts/README.md)提供这两个文件。
 
 ```java
 import java.io.IOException;
@@ -248,7 +269,7 @@ HTML 保留受支持的样式、嵌入图片及合并／嵌套表格；Markdown 
 当前剩余工作由[能力缺口表](docs/capability-gaps.md)跟踪：
 
 - **GAP-14.2：** 更广兼容语料及跨平台应用／阅读器验证。
-- **GAP-14.3：** 稳定 API 与版本验收；`0.1.0-rc.3` 的签名制品已通过 Maven Central 分发。
+- **GAP-14.3** 涉及稳定 API 与版本验收。[RC4 发布说明](docs/releases/0.1.0-rc.4.md)
 - **GAP-22：** XLSX、PPTX、EPUB、XPS 等更多格式。
 
 验收条件见[执行计划](docs/remaining-capabilities-plan.md)。OCR 不在当前范围内。

@@ -25,7 +25,7 @@
 
 ## 字体族与对象行距
 
-当前开发版可在适配器中显式声明 Word 的四个字体槽，并将完整字体族配置与语义角色关联：
+自 RC4 起可在适配器中显式声明 Word 的四个字体槽，并将完整字体族配置与语义角色关联：
 
 ```java
 import com.mirakyux.export4j.adapter.docx.DocxAdapter;

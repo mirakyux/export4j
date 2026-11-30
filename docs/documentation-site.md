@@ -18,7 +18,7 @@ npm --prefix site run dev
 - `site/pages/index.md`、`site/pages/zh/index.md` 和 `site/.vitepress/theme/` 维护首页与主题。
 - `site/pages/playground.md`、`site/pages/zh/playground.md` 维护独立的模板编辑入口，不放入生成的指南目录。
 - 生成内容位于 `site/pages/docs/`、`site/pages/zh/docs/` 和两份 `getting-started.md`，不提交。修改原始文档后重新执行 `npm --prefix site run prepare:content`。已有英文译文使用 `/docs/*`；仅有中文的旧地址通过生成的 `_redirects` 逐页 301 跳转。英文正文中指向未翻译资料的链接明确标注中文。
-- [版本与当前状态](current-status.md)集中解释 RC3／开发源码／本地验收版本；[验收导航](verification/README.md)按用途连接证据，完整记录目录由准备脚本区分专题和历史阶段，阶段编号倒序排列。[ADR 索引](adr/README.md)保留全部决策编号并提供主题入口。新增专题记录时更新人工主题入口，不手工复制完整阶段列表。
+- [版本与当前状态](current-status.md)集中解释已发布候选版、开发源码和本地验收版本；[验收导航](verification/README.md)按用途连接证据，完整记录目录由准备脚本区分专题和历史阶段，阶段编号倒序排列。[ADR 索引](adr/README.md)保留全部决策编号并提供主题入口。新增专题记录时更新人工主题入口，不手工复制完整阶段列表。
 - 首页提供周报、报价单、学术论文、履历、合同、使用说明书和会议纪要七种真实输出，配套完整 PDF 与模板／示例入口；来源及边界见[样张说明](../site/pages/public/showcase/README.md)。本地输出与页面截图不能替代 Java 输出验收。
 
 构建保留断链检查；不得以关闭 `ignoreDeadLinks` 掩盖缺失页面。

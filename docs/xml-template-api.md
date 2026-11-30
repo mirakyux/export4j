@@ -40,7 +40,7 @@ engine.export(document).backend(new PdfBackend()).to(outputPath);
 
 ## 复用已解析语法
 
-当前开发版可用 `XmlTemplate.prepare(String)`／`prepare(Reader)` 保存纯语法，再由 `compile(XmlTemplate.Syntax)` 应用本次配置：
+从 `0.1.0-rc.4` 起，可用 `XmlTemplate.prepare(String)`／`prepare(Reader)` 保存纯语法，再由 `compile(XmlTemplate.Syntax)` 应用本次配置。
 
 ```java
 var syntax = XmlTemplate.builder()
@@ -59,7 +59,7 @@ var second = compiler.compile(syntax).render(Map.of("summary", "Second report"))
 
 ## Java 对象绑定
 
-当前开发版的 `DocumentTemplate.render(Object)` 接受 record 或 JavaBean 实例作为根数据，嵌套对象也可与 Map、List 混用，无须先转 JSON。`renderWithPageRegions`、`renderSections`、`renderComplete` 和统一入口 `Export4j.xml(template, data)` 使用相同规则；原有 `Map<String, ?>` 重载继续保留。
+从 `0.1.0-rc.4` 起，`DocumentTemplate.render(Object)` 接受 record 或 JavaBean 实例作为根数据，嵌套对象可直接与 Map、List 混用。`renderWithPageRegions`、`renderSections`、`renderComplete` 和 `Export4j.xml(template, data)` 使用相同规则。Map 数据仍可使用 `Map<String, ?>` 重载。
 
 ```java
 record InspectionItem(String name, String result) {}

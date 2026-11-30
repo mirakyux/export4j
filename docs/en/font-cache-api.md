@@ -1,6 +1,6 @@
 # Font caching and idle release
 
-The development version reuses identical font content with entry, encoded-source-byte and idle-time limits. Cleanup also runs without later requests. This feature is absent from published `0.1.0-rc.3`. No system-font scan, user-home font index or FontBox source patch is added.
+Starting with `0.1.0-rc.4`, Export4j reuses identical font content with entry, encoded-source-byte and idle-time limits. Cleanup also runs without later requests. No system-font scan, user-home font index or FontBox source patch is added.
 
 | Resource | Default retention | Idle lifetime |
 | --- | --- | --- |
