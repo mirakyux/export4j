@@ -27,7 +27,7 @@ public final class StaticBackendSupport {
             throw new IllegalArgumentException("static backends require an explicit display without interactive extras");
         }
         if (document.pages().size() > 10_000) { throw new IllegalArgumentException("static page budget exceeded"); }
-        Map<String, Font> fonts = new HashMap<>();
+        Map<String, SizedFonts> fonts = new HashMap<>();
         List<DisplayPage> pages = new ArrayList<>();
         long segments = 0;
         long pixels = 0;
@@ -38,24 +38,7 @@ public final class StaticBackendSupport {
             final long[] nested = new long[1]; GraphicsResources.walk(page.commands(), ignored -> nested[0]++);
             commands += nested[0];
             if (commands > 2_000_000) { throw new IllegalArgumentException("static command budget exceeded"); }
-            var converted = new ArrayList<DrawCommand>();
-            for (var original : nestedOutlines(page.commands(), fonts, standardFonts, 0)) {
-                DrawCommand command = original;
-                if (original instanceof DrawCommand.GlyphText glyph) {
-                    var run = glyph.run();
-                    var font = fonts.computeIfAbsent(run.font().id() + ":" + run.fontSize(), ignored -> FontOutlines.physicalFont(run.font(), run.fontSize()));
-                    command = new DrawCommand.OutlineText(run.text(), FontOutlines.glyphs(run, glyph.baseline(), font), glyph.color(),
-                            new com.mirakyux.export4j.graphics.Rect(glyph.baseline().x(), glyph.baseline().y() - run.fontSize(), Math.max(1, run.width()), run.fontSize() * 1.5));
-                } else if (original instanceof DrawCommand.Text text) {
-                    var data = standardFonts.get(text.style().family());
-                    if (data == null) { throw new IllegalArgumentException("standard text needs an explicit physical font mapping for static output"); }
-                    var font = fonts.computeIfAbsent(data.id() + ":" + text.style().fontSize(), ignored -> FontOutlines.physicalFont(data, text.style().fontSize()));
-                    if (font.canDisplayUpTo(text.text()) != -1) { throw new IllegalArgumentException("static font mapping is missing glyphs"); }
-                    var vector = font.createGlyphVector(new java.awt.font.FontRenderContext(null, true, true), text.text());
-                    command = new DrawCommand.OutlineText(text.text(), FontOutlines.paths(vector.getOutline((float) text.baseline().x(), (float) text.baseline().y())), text.style().color());
-                }
-                converted.add(command);
-            }
+            var converted = outlineFragment(page.commands(), fonts, standardFonts, 0);
             long[] totals = new long[4];
             GraphicsResources.walk(converted, command -> {
                 if (command instanceof DrawCommand.FillPath fill) { totals[0] += fill.path().segments().size(); }
@@ -75,7 +58,7 @@ public final class StaticBackendSupport {
         return List.copyOf(pages);
     }
 
-    private static List<DrawCommand> nestedOutlines(List<DrawCommand> commands, Map<String, Font> fonts,
+    private static List<DrawCommand> outlineFragment(List<DrawCommand> commands, Map<String, SizedFonts> fonts,
             Map<FontFamily, FontData> standardFonts, int depth) {
         if (depth > 32) { throw new IllegalArgumentException("nested static depth exceeded"); }
         var result = new ArrayList<DrawCommand>();
@@ -86,20 +69,14 @@ public final class StaticBackendSupport {
                 command = new DrawCommand.PaintFill(fill.path(), new com.mirakyux.export4j.graphics.Paint.Tile(tile.bounds(), tile.xStep(), tile.yStep(), tile.transform(), outlineFragment(tile.commands(), fonts, standardFonts, depth + 1)), fill.rule());
             } else if (command instanceof DrawCommand.PaintStroke stroke && stroke.paint() instanceof com.mirakyux.export4j.graphics.Paint.Tile tile) {
                 command = new DrawCommand.PaintStroke(stroke.path(), new com.mirakyux.export4j.graphics.Paint.Tile(tile.bounds(), tile.xStep(), tile.yStep(), tile.transform(), outlineFragment(tile.commands(), fonts, standardFonts, depth + 1)), stroke.width());
-            }
-            result.add(command);
-        }
-        return result;
-    }
-    private static List<DrawCommand> outlineFragment(List<DrawCommand> commands, Map<String, Font> fonts, Map<FontFamily, FontData> standardFonts, int depth) {
-        var result = new ArrayList<DrawCommand>();
-        for (var command : nestedOutlines(commands, fonts, standardFonts, depth)) {
-            if (command instanceof DrawCommand.GlyphText glyph) {
-                var run = glyph.run(); var font = fonts.computeIfAbsent(run.font().id() + ":" + run.fontSize(), ignored -> FontOutlines.physicalFont(run.font(), run.fontSize()));
+            } else if (command instanceof DrawCommand.GlyphText glyph) {
+                var run = glyph.run();
+                var font = fonts.computeIfAbsent(run.font().id(), ignored -> new SizedFonts(run.font())).at(run.fontSize());
                 command = new DrawCommand.OutlineText(run.text(), FontOutlines.glyphs(run, glyph.baseline(), font), glyph.color(), new com.mirakyux.export4j.graphics.Rect(glyph.baseline().x(), glyph.baseline().y() - run.fontSize(), Math.max(1, run.width()), run.fontSize() * 1.5));
             } else if (command instanceof DrawCommand.Text text) {
-                var data = standardFonts.get(text.style().family()); if (data == null) { throw new IllegalArgumentException("nested text needs an explicit font mapping"); }
-                var font = fonts.computeIfAbsent(data.id() + ":" + text.style().fontSize(), ignored -> FontOutlines.physicalFont(data, text.style().fontSize()));
+                var data = standardFonts.get(text.style().family());
+                if (data == null) { throw new IllegalArgumentException("standard text needs an explicit physical font mapping for static output"); }
+                var font = fonts.computeIfAbsent(data.id(), ignored -> new SizedFonts(data)).at(text.style().fontSize());
                 if (font.canDisplayUpTo(text.text()) != -1) { throw new IllegalArgumentException("static font mapping is missing glyphs"); }
                 var vector = font.createGlyphVector(new java.awt.font.FontRenderContext(null, true, true), text.text());
                 command = new DrawCommand.OutlineText(text.text(), FontOutlines.paths(vector.getOutline((float) text.baseline().x(), (float) text.baseline().y())), text.style().color());
@@ -107,6 +84,17 @@ public final class StaticBackendSupport {
             result.add(command);
         }
         return result;
+    }
+
+    private static final class SizedFonts {
+        private final Font physical;
+        private final Map<Float, Font> sizes = new HashMap<>();
+
+        SizedFonts(FontData data) { physical = FontOutlines.loadPhysicalFont(data); }
+
+        Font at(double points) {
+            return sizes.computeIfAbsent(FontOutlines.pointSize(points), size -> physical.deriveFont(size.floatValue()));
+        }
     }
 
     public static Path2D.Double path(VectorPath vector) {

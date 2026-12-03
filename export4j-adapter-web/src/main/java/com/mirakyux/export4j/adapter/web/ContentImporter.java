@@ -15,9 +15,12 @@ import com.mirakyux.export4j.model.Paragraph;
 import com.mirakyux.export4j.model.SourceContentParser;
 import com.mirakyux.export4j.model.TextAppearance;
 import com.mirakyux.export4j.model.processing.ProcessingPolicy;
+import com.mirakyux.export4j.model.processing.ProcessingIssue;
 import com.mirakyux.export4j.model.processing.ProcessingReport;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -28,7 +31,7 @@ import org.commonmark.node.Node;
 import org.jsoup.parser.Parser;
 
 /** Offline source compilation with inherited defaults. Formats are explicit and mutually exclusive;
- * finished semantic blocks are never reparsed. Unsupported semantics fail strictly. Resources and
+ * finished semantic blocks are never reparsed. Unsupported semantics fail by default. Resources and
  * formula rendering are explicitly registered. Immutable importers are thread-safe; their sessions
  * are synchronous, task-confined and accumulate budgets across source chunks and template loops.
  * The parser-complexity reservation is a conservative input policy, not a hard memory sandbox.
@@ -38,6 +41,8 @@ public final class ContentImporter implements SourceContentParser {
     private final ImportLimits limits;
     private final int maxFormulas, maxFormulaUtf16, maxSegments;
     private final FormulaProcessor processor;
+    private final ProcessingPolicy processingPolicy;
+    private final InlineImage missingImagePlaceholder;
     private final Map<String, InlineImage> images;
     private final Map<String, InlineVector> vectors;
     private final Map<String, List<String>> families;
@@ -46,6 +51,7 @@ public final class ContentImporter implements SourceContentParser {
 
     private ContentImporter(Builder builder) {
         defaults = builder.defaults; limits = builder.limits; processor = builder.processor;
+        processingPolicy = builder.processingPolicy; missingImagePlaceholder = builder.missingImagePlaceholder;
         maxFormulas = builder.maxFormulas; maxFormulaUtf16 = builder.maxFormulaUtf16; maxSegments = builder.maxSegments;
         images = Map.copyOf(builder.images); vectors = Map.copyOf(builder.vectors); families = Map.copyOf(builder.families);
         metadata = builder.metadata; pageSettings = builder.pageSettings;
@@ -72,6 +78,8 @@ public final class ContentImporter implements SourceContentParser {
         private ImportLimits limits = ImportLimits.DEFAULT;
         private int maxFormulas = 1_000, maxFormulaUtf16 = 16_384, maxSegments = 1_000_000;
         private FormulaProcessor processor;
+        private ProcessingPolicy processingPolicy = ProcessingPolicy.STRICT;
+        private InlineImage missingImagePlaceholder;
         private final Map<String, InlineImage> images = new HashMap<>();
         private final Map<String, InlineVector> vectors = new HashMap<>();
         private final Map<String, List<String>> families = new HashMap<>();
@@ -81,6 +89,17 @@ public final class ContentImporter implements SourceContentParser {
         public Builder defaults(ContentOptions value) { defaults = Objects.requireNonNull(value, "defaults").resolve(defaults); return this; }
         public Builder defaults(ContentOptions.Resolved value) { defaults = Objects.requireNonNull(value, "defaults"); return this; }
         public Builder limits(ImportLimits value) { limits = Objects.requireNonNull(value, "limits"); return this; }
+        /** Controls losses for supported import treatments. The default rejects losses. */
+        public Builder processingPolicy(ProcessingPolicy value) {
+            processingPolicy = Objects.requireNonNull(value, "processingPolicy");
+            return this;
+        }
+        /** Supplies a local image for an unregistered destination with source alt text and the
+         * supplied image's point dimensions. Defaults to WARN/DEGRADE absent a matching rule. */
+        public Builder missingImagePlaceholder(InlineImage value) {
+            missingImagePlaceholder = Objects.requireNonNull(value, "missingImagePlaceholder");
+            return this;
+        }
         public Builder maxFormulas(int value) { maxFormulas = positive(value); return this; }
         public Builder maxFormulaUtf16(int value) { maxFormulaUtf16 = positive(value); return this; }
         public Builder maxVectorSegments(int value) { maxSegments = positive(value); return this; }
@@ -117,7 +136,7 @@ public final class ContentImporter implements SourceContentParser {
             return ExecutionContext.execute(controls, () -> {
                 try (var session = openSession()) {
                     var blocks = session.parse(namespace, source, resolved, new Remaining(limits.maxNodes(), limits.maxNodes(), limits.maxTableSlots(), limits.maxTextUtf16(), limits.maxDepth()));
-                    return new ImportResult(new Document(metadata, pageSettings, blocks), new ProcessingReport(ProcessingReport.Phase.ACTUAL, List.of()));
+                    return new ImportResult(new Document(metadata, pageSettings, blocks), session.report());
                 }
             });
         }
@@ -126,9 +145,12 @@ public final class ContentImporter implements SourceContentParser {
     private final class ContentSession implements Session {
         private final ContentBudget budget = new ContentBudget(limits, maxFormulas, maxFormulaUtf16, maxSegments);
         private final Set<String> namespaces = new HashSet<>();
+        private final List<ProcessingIssue> issues = new ArrayList<>();
+        private List<ProcessingIssue> lastIssues = List.of();
         private boolean closed, parsing;
         @Override public List<Block> parse(String namespace, String source, ContentOptions.Resolved options, Remaining remaining) {
             if (closed || parsing) { throw new IllegalStateException("content session is closed or reentered"); }
+            lastIssues = List.of();
             ExecutionContext.checkpoint();
             String prefix = namespace(namespace); Objects.requireNonNull(source, "source"); Objects.requireNonNull(options, "options"); Objects.requireNonNull(remaining, "remaining");
             if (options.formulas() && processor == null) { throw new IllegalStateException("formula parsing requires an explicit FormulaProcessor"); }
@@ -140,23 +162,30 @@ public final class ContentImporter implements SourceContentParser {
             try {
                 budget.input(source.length());
                 var context = new ContentImportContext(budget, options, remaining, prefix, source, processor, families);
-                var state = new ImportSupport.State(limits, ProcessingPolicy.STRICT, options.format().name(), context);
+                var state = new ImportSupport.State(limits, processingPolicy, options.format().name(), context,
+                        missingImagePlaceholder, limits.maxIssues() - issues.size());
                 ImportSupport.input(source, state);
-                return switch (options.format()) {
+                List<Block> blocks = switch (options.format()) {
                     case TEXT -> List.of(Paragraph.mixed(state.id(), context.text(source, context.style(options.paragraphFormat().fontSize()), "", state, true), options.paragraphFormat()));
                     case MARKDOWN -> markdown(source, state, context);
                     case HTML -> html(source, state, context);
                     case INHERIT -> throw new IllegalArgumentException("content format was not resolved");
                 };
+                lastIssues = List.copyOf(state.issues);
+                issues.addAll(lastIssues);
+                return blocks;
             } finally { parsing = false; }
         }
+        @Override public ProcessingReport report() { return new ProcessingReport(ProcessingReport.Phase.ACTUAL, issues); }
+        @Override public ProcessingReport lastReport() { return new ProcessingReport(ProcessingReport.Phase.ACTUAL, lastIssues); }
         @Override public void close() { closed = true; namespaces.clear(); }
 
         private List<Block> markdown(String source, ImportSupport.State state, ContentImportContext context) {
             Node original = markdownTree(source, state, context);
             budget.work(Math.multiplyExact(2L, source.length()));
+            var rawHtmlBlocks = context.options.rawHtml() ? new BitSet() : null;
             var spans = FormulaSyntax.markdown(source, original, context.options.formulas() ? budget.remainingFormulas() : limits.maxNodes(),
-                    context.options.formulas() ? maxFormulaUtf16 : source.length(), !context.options.tables(), context.options.rawHtml());
+                    context.options.formulas() ? maxFormulaUtf16 : source.length(), !context.options.tables(), rawHtmlBlocks);
             if (context.options.formulas()) { budget.formulas(spans.size()); }
             var builder = MarkdownImporter.builder().paragraphFormat(context.options.paragraphFormat()).cellFormat(context.options.cellFormat()).limits(limits).metadata(metadata).pageSettings(pageSettings);
             images.forEach(builder::image); vectors.forEach(builder::vector);
@@ -172,11 +201,16 @@ public final class ContentImporter implements SourceContentParser {
                 for (var span : spans) {
                     text.append(source, cursor, span.start()); int replacementStart = text.length();
                     String marker = markerPrefix + index++ + "END";
+                    boolean htmlBlock = rawHtmlBlocks != null && rawHtmlBlocks.get(span.start());
                     if (context.options.formulas()) {
                         // Render only after the mapper resolves the actual heading, cell or CSS
                         // host. The same placeholders serve plain and raw-HTML Markdown.
-                        context.formulaMarkers.put(marker, span); text.append(marker);
-                    } else { context.literals.put(marker, source.substring(span.start(), span.end())); text.append(marker); }
+                        context.formulaMarkers.put(marker, htmlBlock ? span.decodeHtml() : span);
+                    } else {
+                        String literal = source.substring(span.start(), span.end());
+                        context.literals.put(marker, htmlBlock ? Parser.unescapeEntities(literal, false) : literal);
+                    }
+                    text.append(marker);
                     context.replacements.add(new ContentImportContext.Replacement(span.start(), span.end(), replacementStart, text.length()));
                     cursor = span.end();
                 }
@@ -230,13 +264,19 @@ public final class ContentImporter implements SourceContentParser {
         private List<Block> html(String source, ImportSupport.State state, ContentImportContext context) {
             if (!context.markdownFormulasScanned) { source = protectHtmlFormulas(source, context); }
             try (var reservation = budget.reserve(source.length(), context.remaining)) {
-                var parser = Parser.htmlParser().setTrackPosition(true).setTrackErrors(1);
+                var parser = Parser.htmlParser().setTrackPosition(true).setTrackErrors(state.htmlRepairLimit() + 1);
                 var tree = parser.parseInput(source, ""); long count = 0;
+                var errors = parser.getErrors();
+                var consumedClosingTags = new HashSet<Integer>();
                 record Frame(org.jsoup.nodes.Node node, int depth) { }
                 var pending = new ArrayDeque<Frame>(); pending.push(new Frame(tree, 0));
                 while (!pending.isEmpty()) {
                     var frame = pending.pop(); state.work(1); reservation.visited(++count);
                     if (frame.depth() > Math.min(limits.maxDepth(), context.remaining.maxDepth())) { throw new IllegalArgumentException("content HTML depth exceeded"); }
+                    if (!errors.isEmpty() && frame.node() instanceof org.jsoup.nodes.Element element) {
+                        var end = element.endSourceRange();
+                        if (end.isTracked() && !end.isImplicit()) { consumedClosingTags.add(end.end().pos()); }
+                    }
                     for (int i = frame.node().childNodeSize() - 1; i >= 0; i--) { pending.push(new Frame(frame.node().childNode(i), frame.depth() + 1)); }
                 }
                 reservation.actual(count);
@@ -244,9 +284,7 @@ public final class ContentImporter implements SourceContentParser {
                 images.forEach(builder::image); vectors.forEach(builder::vector);
                 families.forEach((family, roles) -> builder.fontFamily(family, roles.get(0), roles.get(1), roles.get(2), roles.get(3)));
                 var mapper = new HtmlImportMapper(builder.build(), state); mapper.validate(tree);
-                if (!parser.getErrors().isEmpty()) {
-                    state.unsupported("HTML_REPAIR", HtmlImportMapper.location(tree, "", List.of()), "HTML parser repaired input syntax", List.of("SOURCE_TREE_REPAIRED"), ProcessingPolicy.Treatment.DEGRADE);
-                }
+                state.htmlRepairs(source, errors, consumedClosingTags);
                 return mapper.map(tree).blocks();
             }
         }

@@ -109,8 +109,14 @@ public final class PdfBackend implements DocumentBackend, PageBackend {
 
     public com.mirakyux.export4j.model.processing.ProcessingReport write(DisplayDocument document, OutputStream output,
             com.mirakyux.export4j.model.processing.ProcessingPolicy policy) throws IOException {
+        return writeForConversion(document, output, "PDF", policy);
+    }
+
+    @Override
+    public com.mirakyux.export4j.model.processing.ProcessingReport writeForConversion(DisplayDocument document, OutputStream output,
+            String targetFormat, com.mirakyux.export4j.model.processing.ProcessingPolicy policy) throws IOException {
         try (var programs = new PdfFontPrograms(fontCache, false)) {
-            return write(document, output, policy, programs);
+            return write(document, output, policy, programs, null, null, targetFormat);
         }
     }
 
@@ -123,7 +129,7 @@ public final class PdfBackend implements DocumentBackend, PageBackend {
     com.mirakyux.export4j.model.processing.ProcessingReport write(DisplayDocument document, OutputStream output,
             com.mirakyux.export4j.model.processing.ProcessingPolicy policy, PdfFontPrograms programs,
             PdfImagePrograms imagePrograms) throws IOException {
-        return write(document, output, policy, programs, imagePrograms, null);
+        return write(document, output, policy, programs, imagePrograms, null, "PDF");
     }
 
     /** Consumes one finalized page while its document and borrowed font programs are still owned here.
@@ -136,7 +142,7 @@ public final class PdfBackend implements DocumentBackend, PageBackend {
         Objects.requireNonNull(consumer, "consumer");
         if (document.pages().size() != 1) { throw new IllegalArgumentException("one rendered page is required"); }
         write(document, serialization, com.mirakyux.export4j.model.processing.ProcessingPolicy.STRICT,
-                programs, imagePrograms, consumer);
+                programs, imagePrograms, consumer, "PDF");
     }
 
     @FunctionalInterface
@@ -146,13 +152,13 @@ public final class PdfBackend implements DocumentBackend, PageBackend {
 
     private com.mirakyux.export4j.model.processing.ProcessingReport write(DisplayDocument document, OutputStream output,
             com.mirakyux.export4j.model.processing.ProcessingPolicy policy, PdfFontPrograms programs,
-            PdfImagePrograms imagePrograms, RenderedPageConsumer consumer) throws IOException {
+            PdfImagePrograms imagePrograms, RenderedPageConsumer consumer, String targetFormat) throws IOException {
         Objects.requireNonNull(document, "document"); Objects.requireNonNull(policy, "policy");
         var issues = new java.util.ArrayList<com.mirakyux.export4j.model.processing.ProcessingIssue>();
         var pages = new java.util.ArrayList<DisplayPage>();
         for (var page : document.pages()) {
             pages.add(new DisplayPage(page.size(), com.mirakyux.export4j.graphics.core.GraphicsResources.mapPaints(page.commands(),
-                    paint -> PdfPaintWriter.prepare(paint, options.archival().map(PdfArchival::target).orElse(null), policy, issues))));
+                    paint -> PdfPaintWriter.prepare(paint, options.archival().map(PdfArchival::target).orElse(null), targetFormat, policy, issues))));
         }
         document = new DisplayDocument(document.metadata(), pages, document.extras(), document.accessibility());
         Objects.requireNonNull(output, "output");

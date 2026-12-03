@@ -230,6 +230,8 @@ ManuWeave 学术示例的目录及排版事实取自 [jiassia/manuweave](https:/
 
 `export4j-math-core` 的二进制 JAR 在 `META-INF/third-party/source/` 携带固定上游 sources JAR 和[原始构建 POM](../third-party/jlatexmath-source-build/)，保证直接取得 Maven 二进制的调用方也取得对应源码材料；示例分发包在 `third-party/source/` 另携带相同材料。版本、源包及二进制摘要受 Gradle 严格校验约束，分发验证器独立核对内嵌源包摘要和构建 POM 字节。JLaTeXMath 进入 `export4j-math-core` 的运行 POM 和库运行 SBOM，BOM 对齐数学模块的自研版本，不管理第三方依赖；未选择数学模块的核心调用方不因此引入它。Word 原生数学的 ZIP／XML 读写仍由 DOCX 适配器使用 JDK 自行完成；TeX 到原生数学树的受限解析也不调用 JLaTeXMath，具体边界见[公式 API](math-api.md)。Office 仅用于独立兼容性验收。数学模块自 `0.1.0-rc.4` 起纳入分发。
 
+`export4j-math-docx` 内置的单字符 TeX 符号表，从 W3C 的 [Unicode 8.0 映射数据](https://www.w3.org/2003/entities/2007xml/unicode.xml) 提取。该表是 JAR 内的静态资源，随包附带 [W3C Software Notice and License](../third-party/licenses/w3c-unicode-8.0-LICENSE.txt) 和来源说明。[生成脚本](../scripts/generate_docx_tex_symbols.py) 核对输入文件的 SHA-256 后生成可复现的 TSV。
+
 根目录 [LICENSE](../LICENSE) 使用 Apache 官方全文，适用于项目自研部分。第三方代码与资源保留原有声明。
 
 根目录 [NOTICE](../NOTICE) 汇集当前运行依赖的原始归属声明。构建出的 JAR 携带自研 LICENSE、NOTICE 和第三方许可原文；示例发行包同时携带未修改的依赖 JAR。

@@ -4,7 +4,6 @@ package com.mirakyux.export4j.adapter.docx;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -559,10 +558,11 @@ public final class DocxAdapter {
             total += data.length;
             if (data.length > limits.maxEntryBytes() || total > limits.maxExpandedBytes()) { throw new IOException("DOCX expanded output budget exceeded"); }
         }
-        try (var zip = new ZipOutputStream(new BorrowedOutput(output))) {
+        try (var zip = new BorrowedZip(output)) {
             for (var entry : bytes.entrySet()) {
                 var target = new ZipEntry(entry.getKey()); target.setTime(0); zip.putNextEntry(target); zip.write(entry.getValue()); zip.closeEntry();
             }
+            zip.finish();
         }
     }
 
@@ -1594,9 +1594,9 @@ public final class DocxAdapter {
         if (value.codePoints().anyMatch(cp -> cp < 32 && cp != 9 && cp != 10 && cp != 13 || cp >= 0xd800 && cp <= 0xdfff || cp == 0xfffe || cp == 0xffff)) { throw new IllegalArgumentException("invalid XML character"); }
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;");
     }
-    private static final class BorrowedOutput extends FilterOutputStream {
-        BorrowedOutput(OutputStream output) { super(output); }
-        @Override public void write(byte[] b, int start, int count) throws IOException { out.write(b, start, count); }
-        @Override public void close() { }
+    /** Finish the archive explicitly on success. Cleanup must never retry a failed write to the caller's stream. */
+    private static final class BorrowedZip extends ZipOutputStream {
+        BorrowedZip(OutputStream output) { super(output); }
+        @Override public void close() { def.end(); }
     }
 }

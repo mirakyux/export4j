@@ -2,13 +2,16 @@
 
 `export4j-adapter-web` 的 `MarkdownImporter` 将 CommonMark／GFM 子集转换为 `Document`，可继续用 [DocumentEditor](semantic-editing-api.md) 编辑并导出。它与[严格 Markdown 模板](markdown-template-api.md)独立：`${name}` 在这里是普通文字，不执行变量替换。
 
+RC5 候选版通过 `ImportFeature` 枚举选择导入规则。RC4 使用对应名称，例如 `"BLOCK_QUOTE"`。
+
 ```java
 import com.mirakyux.export4j.adapter.web.MarkdownImporter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.model.edit.DocumentEditor;
 import com.mirakyux.export4j.model.processing.ProcessingPolicy;
 
 var policy = ProcessingPolicy.builder()
-        .feature("BLOCK_QUOTE", ProcessingPolicy.Action.WARN,
+        .feature(ImportFeature.BLOCK_QUOTE, ProcessingPolicy.Action.WARN,
                 ProcessingPolicy.Treatment.DEGRADE)
         .build();
 var prepared = MarkdownImporter.builder().policy(policy).build()
@@ -31,7 +34,7 @@ var losses = imported.report().losses();
 | 链接、引用式链接 | 被动 HTTP／HTTPS／mailto；引用定义不进入正文，链接标题另报损失 |
 | 有序／无序及混合嵌套列表 | NumberedItem／BulletItem，最多九层，保持起始编号和父列表关系；模型有序子级使用完整点分编号 |
 | GFM 表格 | 语义 Table、表头、单元格对齐、转义管道及空格；列为等比例。仅含表头时保留行及粗体外观，关闭重复，不添加空正文行 |
-| 显式登记图片／矢量 | 段落、标题、有序／无序列表及单元格保留混合行内对象；图片保留源替代文字及所在链接 |
+| 显式登记图片／矢量 | 段落、标题、有序／无序列表及单元格保留混合行内对象。图片保留登记的尺寸和基线偏移，采用源替代文字及所在链接。RC5 候选版也保留登记的旋转角度 |
 | 围栏／缩进代码块、行内代码 | 映射为代码角色的字面文字，不再要求损失策略；代码块保留解析后的空白／换行，行内代码遵循 CommonMark 空白规则 |
 | 引用／任务条目 | 仍需明确损失处理；不宣称保留引用容器或复选框语义 |
 

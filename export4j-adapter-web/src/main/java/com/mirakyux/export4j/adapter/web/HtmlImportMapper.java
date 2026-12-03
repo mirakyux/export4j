@@ -13,7 +13,6 @@ import com.mirakyux.export4j.model.Document;
 import com.mirakyux.export4j.model.ExternalDestination;
 import com.mirakyux.export4j.model.Heading;
 import com.mirakyux.export4j.model.InlineContent;
-import com.mirakyux.export4j.model.InlineImage;
 import com.mirakyux.export4j.model.InlineVector;
 import com.mirakyux.export4j.model.InlineText;
 import com.mirakyux.export4j.model.NumberedItem;
@@ -25,6 +24,7 @@ import com.mirakyux.export4j.model.TableCell;
 import com.mirakyux.export4j.model.TableFormat;
 import com.mirakyux.export4j.model.TableRow;
 import com.mirakyux.export4j.model.processing.ProcessingIssue;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy.Action;
 import com.mirakyux.export4j.model.processing.ProcessingPolicy.Treatment;
 import java.net.URI;
 import java.util.ArrayDeque;
@@ -48,6 +48,8 @@ final class HtmlImportMapper {
     private static final Set<String> CONTAINERS = Set.of("html", "body", "div", "section", "article", "main", "header", "footer", "nav", "aside");
     private static final Set<String> INLINE = Set.of("span", "strong", "b", "em", "i", "u", "s", "del", "strike", "br", "a", "img", "code");
     private static final Set<String> GLOBAL = Set.of("id", "class", "style");
+    private static final Set<String> PLAIN_STRUCTURAL_TAGS = Set.of("table", "caption", "thead", "tbody", "tfoot",
+            "tr", "td", "th", "ul", "ol", "li", "p", "div", "span", "strong", "b", "em", "i", "br");
     private static final String PASSIVE_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
     private record Frame(Node node, int depth) { }
     private record Context(String block, List<CellLocation> cells, double indent) { }
@@ -70,6 +72,10 @@ final class HtmlImportMapper {
             var node = frame.node();
             if (node instanceof Element element) {
                 if (FORBIDDEN.contains(element.normalName())) { throw new IllegalArgumentException("executable or external HTML construct is not accepted"); }
+                if (Set.of("ul", "ol").contains(element.normalName()) && !structuralFallbackEnabled(ImportFeature.LIST_STRUCTURE)
+                        && invalidListChild(element)) {
+                    throw new IllegalArgumentException("invalid HTML list structure");
+                }
                 if (element.hasAttr("id") && (!element.id().isEmpty() && !reserved.add(element.id()))) { throw new IllegalArgumentException("duplicate HTML id"); }
                 for (var attribute : element.attributes()) {
                     String name = attribute.getKey().toLowerCase(Locale.ROOT);
@@ -103,7 +109,7 @@ final class HtmlImportMapper {
         for (var child : tree.head().children()) {
             if (child.normalName().equals("style")) { continue; }
             if (child.normalName().equals("meta") && child.attributesSize() == 1 && child.attr("charset").equalsIgnoreCase("utf-8")) { continue; }
-            loss(child, "HTML_METADATA", "HTML head metadata has no explicit model mapping", "HEAD_METADATA_REMOVED", "", List.of());
+            loss(child, ImportFeature.HTML_METADATA, "HTML head metadata has no explicit model mapping", "HEAD_METADATA_REMOVED", "", List.of());
         }
         var output = new ArrayList<Block>();
         if (importer.layout != null && needsBox(tree.body())) { block(tree.body(), output, new Context("", List.of(), 0)); }
@@ -162,18 +168,21 @@ final class HtmlImportMapper {
         if (tag.equals("p")) { output.add(Paragraph.mixed(id, content(element.childNodes(), element, own), format)); }
         else if (tag.matches("h[1-6]")) { output.add(Heading.mixed(id, content(element.childNodes(), element, own), tag.charAt(1) - '0', format)); }
         else if (CONTAINERS.contains(tag)) {
-            if (css.get(element).geometryExplicit) { loss(element, "CONTAINER_GEOMETRY", "container margins cannot preserve CSS box and margin-collapse semantics", "CONTAINER_GEOMETRY_REMOVED", id, context.cells()); }
+            if (css.get(element).geometryExplicit) { loss(element, ImportFeature.CONTAINER_GEOMETRY, "container margins cannot preserve CSS box and margin-collapse semantics", "CONTAINER_GEOMETRY_REMOVED", id, context.cells()); }
             blocks(element, output, context);
-        } else if (tag.equals("table")) { output.add(table(element, own, 1)); }
-        else if (tag.equals("ul") || tag.equals("ol")) { list(element, output, context, 1, "", 0); }
+        } else if (tag.equals("table")) {
+            appendTable(element, own, 1, output);
+        } else if (tag.equals("ul") || tag.equals("ol")) {
+            list(element, output, context, 1, "", 0);
+        }
         else if (tag.equals("pre")) {
             output.add(Paragraph.mixed(id, content(element.childNodes(), element, own), format));
         } else if (tag.equals("blockquote")) {
-            if (loss(element, "BLOCK_QUOTE", "model has no quote container", "QUOTE_CONTAINER_FLATTENED", id, context.cells()) == Treatment.DEGRADE) {
+            if (loss(element, ImportFeature.BLOCK_QUOTE, "model has no quote container", "QUOTE_CONTAINER_FLATTENED", id, context.cells()) == Treatment.DEGRADE) {
                 blocks(element, output, new Context(id, context.cells(), context.indent() + 18));
             }
         } else if (tag.equals("style")) { /* Parsed once above, never emitted as document text. */ }
-        else if (loss(element, "HTML_ELEMENT", "HTML element has no semantic mapping", "ELEMENT_CONTAINER_FLATTENED", id, context.cells()) == Treatment.DEGRADE) { blocks(element, output, own); }
+        else if (loss(element, ImportFeature.HTML_ELEMENT, "HTML element has no semantic mapping", "ELEMENT_CONTAINER_FLATTENED", id, context.cells()) == Treatment.DEGRADE) { blocks(element, output, own); }
         if (style.breakAfter) { output.add(new PageBreak(generatedId())); }
     }
     private boolean needsBox(Element element) {
@@ -184,32 +193,32 @@ final class HtmlImportMapper {
         attributes(source, context.block(), context.cells()); if (hidden(source, context.block(), context.cells())) { return null; }
         var computed = css.get(source); var declarations = new HashMap<>(computed.box); var tag = source.normalName();
         if (tag.equals("ul") || tag.equals("ol")) {
-            state.unsupported("CSS_LAYOUT_LEAF", location(source, context.block(), context.cells()), "list semantics have no compiled CSS leaf mapping", List.of("LIST_SUBTREE_REMOVED"), Treatment.DISCARD);
+            state.unsupported(ImportFeature.CSS_LAYOUT_LEAF, location(source, context.block(), context.cells()), "list semantics have no compiled CSS leaf mapping", List.of("LIST_SUBTREE_REMOVED"), Treatment.DISCARD);
             return null;
         }
         boolean positioned = !declarations.getOrDefault("position", "static").equals("static");
         if (depth == 0 && declarations.getOrDefault("position", "static").equals("relative")
                 && List.of("left", "right", "top", "bottom").stream().anyMatch(name -> declarations.containsKey(name) && !declarations.get(name).equals("auto") && CssBoxStyle.dimension(declarations.get(name), false).value() != 0)) {
-            state.unsupported("CSS_LAYOUT", location(source, context.block(), context.cells()), "relative root offsets need an explicit containing layout box", List.of("ROOT_RELATIVE_OFFSETS_REMOVED"), Treatment.DEGRADE);
+            state.unsupported(ImportFeature.CSS_LAYOUT, location(source, context.block(), context.cells()), "relative root offsets need an explicit containing layout box", List.of("ROOT_RELATIVE_OFFSETS_REMOVED"), Treatment.DEGRADE);
             for (String name : List.of("left", "right", "top", "bottom")) { declarations.remove(name); }
         }
         if (declarations.getOrDefault("position", "static").equals("absolute") && !containing) { throw new IllegalArgumentException("absolute CSS content requires an explicit positioned parent"); }
         if (declarations.getOrDefault("position", "static").equals("absolute")) {
             for (var axis : List.of(List.of("left", "right"), List.of("top", "bottom"))) {
                 if (axis.stream().allMatch(name -> declarations.getOrDefault(name, "auto").equals("auto"))) {
-                    state.unsupported("CSS_LAYOUT", location(source, context.block(), context.cells()), "absolute static-position offsets require explicit axis constraints", List.of("STATIC_POSITION_REPLACED_WITH_ZERO"), Treatment.DEGRADE);
+                    state.unsupported(ImportFeature.CSS_LAYOUT, location(source, context.block(), context.cells()), "absolute static-position offsets require explicit axis constraints", List.of("STATIC_POSITION_REPLACED_WITH_ZERO"), Treatment.DEGRADE);
                     declarations.put(axis.getFirst(), "0pt");
                 }
             }
             if (declarations.getOrDefault("width", "auto").equals("auto") && (declarations.getOrDefault("left", "auto").equals("auto") || declarations.getOrDefault("right", "auto").equals("auto"))) {
-                state.unsupported("CSS_LAYOUT", location(source, context.block(), context.cells()), "absolute intrinsic width requires a width or two explicit horizontal constraints", List.of("INTRINSIC_WIDTH_REPLACED_WITH_EDGE_CONSTRAINTS"), Treatment.DEGRADE);
+                state.unsupported(ImportFeature.CSS_LAYOUT, location(source, context.block(), context.cells()), "absolute intrinsic width requires a width or two explicit horizontal constraints", List.of("INTRINSIC_WIDTH_REPLACED_WITH_EDGE_CONSTRAINTS"), Treatment.DEGRADE);
                 declarations.putIfAbsent("left", "0pt"); declarations.putIfAbsent("right", "0pt");
                 if (declarations.get("left").equals("auto")) { declarations.put("left", "0pt"); }
                 if (declarations.get("right").equals("auto")) { declarations.put("right", "0pt"); }
             }
         }
         if (depth > 0 && (computed.breakBefore || computed.breakAfter)) {
-            state.unsupported("CSS_PAGINATION_CONTEXT", location(source, id(source), context.cells()), "page breaks cannot occur inside an atomic CSS layout box", List.of("NESTED_PAGE_BREAK_REMOVED"), Treatment.DEGRADE);
+            state.unsupported(ImportFeature.CSS_PAGINATION_CONTEXT, location(source, id(source), context.cells()), "page breaks cannot occur inside an atomic CSS layout box", List.of("NESTED_PAGE_BREAK_REMOVED"), Treatment.DEGRADE);
         }
         var children = new ArrayList<Box>(); Table leaf = null;
         if (CONTAINERS.contains(tag)) {
@@ -235,7 +244,7 @@ final class HtmlImportMapper {
                 for (String name : List.of("flex-grow", "flex-shrink")) {
                     double factor = child.style().number(name, name.equals("flex-grow") ? 0 : 1);
                     if (!child.absolute() && factor > 0 && factor < 1) {
-                        state.unsupported("CSS_LAYOUT", location(source, context.block(), context.cells()), "subunit flex factors are outside the finite distribution subset", List.of("SUBUNIT_FLEX_FACTOR_REPLACED_WITH_ONE"), Treatment.DEGRADE);
+                        state.unsupported(ImportFeature.CSS_LAYOUT, location(source, context.block(), context.cells()), "subunit flex factors are outside the finite distribution subset", List.of("SUBUNIT_FLEX_FACTOR_REPLACED_WITH_ONE"), Treatment.DEGRADE);
                         child = child.withDeclaration(name, "1"); children.set(i, child);
                     }
                 }
@@ -243,19 +252,19 @@ final class HtmlImportMapper {
             boolean column = declarations.getOrDefault("flex-direction", "row").startsWith("column");
             for (var child : children) {
                 if (!child.absolute() && child.style().length("flex-basis").automatic() && child.style().length(column ? "height" : "width").automatic()) {
-                    state.unsupported("CSS_LAYOUT", location(source, context.block(), context.cells()), "flex items require an explicit main-axis size/basis in this finite layout subset", List.of("FLEX_REPLACED_WITH_BLOCK_FLOW"), Treatment.DEGRADE);
+                    state.unsupported(ImportFeature.CSS_LAYOUT, location(source, context.block(), context.cells()), "flex items require an explicit main-axis size/basis in this finite layout subset", List.of("FLEX_REPLACED_WITH_BLOCK_FLOW"), Treatment.DEGRADE);
                     declarations.put("display", "block"); break;
                 }
             }
             if (column && (!declarations.containsKey("height") || !declarations.getOrDefault("flex-wrap", "nowrap").equals("nowrap"))) {
-                state.unsupported("CSS_LAYOUT", location(source, context.block(), context.cells()), "column flex needs an explicit height and nowrap", List.of("FLEX_REPLACED_WITH_BLOCK_FLOW"), Treatment.DEGRADE); declarations.put("display", "block");
+                state.unsupported(ImportFeature.CSS_LAYOUT, location(source, context.block(), context.cells()), "column flex needs an explicit height and nowrap", List.of("FLEX_REPLACED_WITH_BLOCK_FLOW"), Treatment.DEGRADE); declarations.put("display", "block");
             }
         }
         boolean grid = declarations.getOrDefault("display", "block").equals("grid");
         if (grid) {
             for (String name : List.of("height", "min-height", "max-height", "align-content", "justify-content")) {
                 if (declarations.containsKey(name) && !Set.of("auto", "none").contains(declarations.get(name))) {
-                    state.unsupported("CSS_LAYOUT", location(source, context.block(), context.cells()), "grid container block size and track-group alignment use content-sized start alignment in this subset", List.of("GRID_CONTAINER_CONSTRAINT_REMOVED"), Treatment.DEGRADE);
+                    state.unsupported(ImportFeature.CSS_LAYOUT, location(source, context.block(), context.cells()), "grid container block size and track-group alignment use content-sized start alignment in this subset", List.of("GRID_CONTAINER_CONSTRAINT_REMOVED"), Treatment.DEGRADE);
                     declarations.remove(name);
                 }
             }
@@ -267,7 +276,7 @@ final class HtmlImportMapper {
                 var child = children.get(i); String alignment = child.style().text(self, "auto");
                 if (alignment.equals("auto")) { alignment = declarations.getOrDefault(items, "stretch"); }
                 if (!child.absolute() && child.style().length("width").automatic() && !alignment.equals("stretch")) {
-                    state.unsupported("CSS_LAYOUT", location(source, context.block(), context.cells()), "non-stretch horizontal alignment requires an explicit item width", List.of("INTRINSIC_ALIGNMENT_REPLACED_WITH_STRETCH"), Treatment.DEGRADE);
+                    state.unsupported(ImportFeature.CSS_LAYOUT, location(source, context.block(), context.cells()), "non-stretch horizontal alignment requires an explicit item width", List.of("INTRINSIC_ALIGNMENT_REPLACED_WITH_STRETCH"), Treatment.DEGRADE);
                     children.set(i, child.withDeclaration(self, "stretch"));
                 }
             }
@@ -278,7 +287,7 @@ final class HtmlImportMapper {
                 if (!child.style().text("position", "static").equals("relative")) { continue; }
                 for (String name : List.of("top", "bottom")) {
                     if (child.style().length(name).percent()) {
-                        state.unsupported("CSS_LAYOUT", location(source, context.block(), context.cells()), "percentage relative block offsets require an explicit containing height", List.of("PERCENTAGE_BLOCK_OFFSET_REMOVED"), Treatment.DEGRADE);
+                        state.unsupported(ImportFeature.CSS_LAYOUT, location(source, context.block(), context.cells()), "percentage relative block offsets require an explicit containing height", List.of("PERCENTAGE_BLOCK_OFFSET_REMOVED"), Treatment.DEGRADE);
                         child = child.withDeclaration(name, "0pt"); children.set(i, child);
                     }
                 }
@@ -308,7 +317,7 @@ final class HtmlImportMapper {
     private boolean hidden(Element element, String id, List<CellLocation> cells) {
         if (!css.get(element).hidden) { return false; }
         if (!omitted.containsKey(element)) {
-            state.unsupported("HIDDEN_CONTENT", location(element, id, cells), "hidden HTML source has no round-trip storage", List.of("HIDDEN_SUBTREE_REMOVED"), Treatment.DISCARD);
+            state.unsupported(ImportFeature.HIDDEN_CONTENT, location(element, id, cells), "hidden HTML source has no round-trip storage", List.of("HIDDEN_SUBTREE_REMOVED"), Treatment.DISCARD);
             omitted.put(element, true);
         }
         return true;
@@ -381,8 +390,20 @@ final class HtmlImportMapper {
                     state.text(1); state.work(vector.resource().segmentCount() + vector.logicalText().length());
                     space.beginning = false;
                 } else if (image == null) {
-                    if (loss(element, "IMAGE_RESOURCE", "HTML image is not explicitly registered", "IMAGE_REPLACED_WITH_ALT_TEXT", context.block(), context.cells()) == Treatment.DEGRADE) {
-                        inline(new TextNode(element.attr("alt")), parent, context, link, output, space);
+                    if (state.content != null) {
+                        ImportSupport.imageDestination(element.attr("src"));
+                        if (element.hasAttr("width")) { validateImageExtent(dimension(element.attr("width"))); }
+                        if (element.hasAttr("height")) { validateImageExtent(dimension(element.attr("height"))); }
+                    }
+                    if (state.missingImage(location(element, context.block(), context.cells())) == Treatment.DEGRADE) {
+                        if (state.missingImagePlaceholder == null) {
+                            textContent(element.attr("alt"), css.get(parent), link, output, space);
+                        } else {
+                            pendingSpace(space, output);
+                            output.add(state.missingImagePlaceholder.toBuilder().altText(element.attr("alt")).hyperlink(link).build());
+                            state.text(1);
+                            space.beginning = false;
+                        }
                     }
                 } else {
                     pendingSpace(space, output);
@@ -392,16 +413,25 @@ final class HtmlImportMapper {
                     if (element.hasAttr("width") && !element.hasAttr("height")) { height = image.height() * width / image.width(); }
                     if (element.hasAttr("height") && !element.hasAttr("width")) { width = image.width() * height / image.height(); }
                     var imageStyle = css.get(element).box;
+                    double attributeWidth = width, attributeHeight = height;
                     boolean cssWidth = imageStyle.containsKey("width") && !imageStyle.get("width").equals("auto"), cssHeight = imageStyle.containsKey("height") && !imageStyle.get("height").equals("auto");
                     if (cssWidth) { width = CssValues.length(imageStyle.get("width")); }
                     if (cssHeight) { height = CssValues.length(imageStyle.get("height")); }
                     if (cssWidth && !cssHeight && !element.hasAttr("height")) { height = image.height() * width / image.width(); }
                     if (cssHeight && !cssWidth && !element.hasAttr("width")) { width = image.width() * height / image.height(); }
-                    output.add(new InlineImage(image.resource(), width, height, image.baselineShift(), element.attr("alt"), link)); state.text(1); space.beginning = false;
+                    if ((cssWidth || cssHeight) && !(width > 0 && width <= 14_400 && height > 0 && height <= 14_400)) {
+                        state.unsupported(ImportFeature.CSS_VALUE, location(element, context.block(), context.cells()),
+                                "scaled image dimensions exceed the inline image range", List.of("CSS_DECLARATION_OR_RULE_REMOVED"),
+                                Treatment.DEGRADE, Treatment.DISCARD);
+                        width = attributeWidth;
+                        height = attributeHeight;
+                    }
+                    output.add(image.toBuilder().width(width).height(height).altText(element.attr("alt")).hyperlink(link).build());
+                    state.text(1); space.beginning = false;
                 }
             } else if (INLINE.contains(tag) || tag.equals("code")) {
                 for (var child : element.childNodes()) { inline(child, element, context, link, output, space); }
-            } else if (loss(element, "INLINE_ELEMENT", "HTML inline container has no semantic mapping", "INLINE_CONTAINER_FLATTENED", context.block(), context.cells()) == Treatment.DEGRADE) {
+            } else if (loss(element, ImportFeature.INLINE_ELEMENT, "HTML inline container has no semantic mapping", "INLINE_CONTAINER_FLATTENED", context.block(), context.cells()) == Treatment.DEGRADE) {
                 for (var child : element.childNodes()) { inline(child, element, context, link, output, space); }
             }
         } else if (!(node instanceof Comment)) { throw new IllegalArgumentException("unsupported HTML data node"); }
@@ -447,14 +477,146 @@ final class HtmlImportMapper {
         if (space.pending) { append(output, " ", space.style, space.link); space.pending = false; }
     }
 
+    private boolean flattenTable(Element source, Context context, List<Block> output) {
+        ImportFeature feature = ImportFeature.TABLE_STRUCTURE;
+        if (!structuralFallbackEnabled(feature)) { return false; }
+        var rows = new ArrayList<Element>();
+        boolean caption = false;
+        for (var child : source.children()) {
+            state.work(1);
+            switch (child.normalName()) {
+                case "tr" -> rows.add(child);
+                case "thead", "tbody", "tfoot" -> {
+                    if (child.normalName().equals("thead") && !rows.isEmpty()) { return false; }
+                    rows.addAll(child.children());
+                }
+                case "caption" -> {
+                    if (caption || !rows.isEmpty()) { return false; }
+                    caption = true;
+                }
+                default -> { return false; }
+            }
+        }
+        boolean ragged = false;
+        boolean hasSpans = false;
+        boolean outsideRows = false;
+        long cells = 0;
+        int columns = rows.isEmpty() ? 0 : rows.getFirst().childrenSize();
+        for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
+            var row = rows.get(rowIndex);
+            state.work(1);
+            if (!row.normalName().equals("tr") || row.childrenSize() == 0) { return false; }
+            ragged |= row.childrenSize() != columns;
+            for (var cell : row.children()) {
+                state.work(1);
+                if (!Set.of("td", "th").contains(cell.normalName())) { return false; }
+                hasSpans |= cell.hasAttr("rowspan") || cell.hasAttr("colspan");
+                int height = cell.hasAttr("rowspan") ? positiveInteger(cell.attr("rowspan")) : 1;
+                int width = cell.hasAttr("colspan") ? positiveInteger(cell.attr("colspan")) : 1;
+                outsideRows |= height > rows.size() - rowIndex;
+                long slots = (long) width * height;
+                if (slots > state.limits.maxTableSlots() - cells) {
+                    throw new ImportSupport.LimitExceeded("HTML table slot budget exceeded");
+                }
+                cells += slots;
+            }
+        }
+        if (rows.isEmpty() || !outsideRows && (hasSpans || !caption && !ragged)) { return false; }
+        var text = structuralText(source, outsideRows, 0);
+        if (text == null) { return false; }
+        for (int index = 0; index < rows.size(); index++) { state.row(); }
+        state.slots(cells);
+        if (outsideRows) { state.work(cells); }
+        structuralParagraph(source, context, output, feature, text, "TABLE_REPLACED_WITH_PLAIN_TEXT");
+        return true;
+    }
+
+    private boolean flattenList(Element source, Context context, List<Block> output, int depth) {
+        ImportFeature feature = ImportFeature.LIST_STRUCTURE;
+        if (!structuralFallbackEnabled(feature)) { return false; }
+        boolean malformed = invalidListChild(source);
+        for (var item : source.children()) {
+            boolean nestedList = false;
+            for (var child : item.childNodes()) {
+                state.work(1);
+                if (child instanceof Element element && Set.of("ul", "ol").contains(element.normalName())) {
+                    nestedList = true;
+                } else if (nestedList && (child instanceof Element || child instanceof TextNode text && !text.isBlank())) {
+                    malformed = true;
+                }
+            }
+        }
+        if (!malformed) { return false; }
+        var text = structuralText(source, false, depth - 1);
+        if (text == null) { return false; }
+        structuralParagraph(source, context, output, feature, text, "LIST_REPLACED_WITH_PLAIN_TEXT");
+        return true;
+    }
+
+    private boolean structuralFallbackEnabled(ImportFeature feature) {
+        return state.content != null && state.rule(feature).action() != Action.ERROR
+                && state.rule(feature).treatment() == Treatment.DEGRADE;
+    }
+
+    private String structuralText(Element source, boolean allowCellSpans, int parentListDepth) {
+        if (!source.sourceRange().isTracked() || !source.endSourceRange().isTracked()
+                || !state.hasSourceElement(location(source, "", List.of()), source.normalName())) {
+            return null;
+        }
+        record Pending(Node node, int listDepth) { }
+        var pending = new ArrayDeque<Pending>();
+        pending.push(new Pending(source, parentListDepth));
+        while (!pending.isEmpty()) {
+            state.work(1);
+            var entry = pending.pop();
+            var node = entry.node();
+            if (node instanceof TextNode text) {
+                String literal = text.getWholeText();
+                state.work(literal.length());
+                if (state.content.literalPrefix != null && literal.contains(state.content.literalPrefix)) { return null; }
+                continue;
+            }
+            if (node instanceof Comment) { continue; }
+            if (!(node instanceof Element element) || !PLAIN_STRUCTURAL_TAGS.contains(element.normalName())
+                    || element != source && element.normalName().equals("table")
+                    || css.get(element).hidden) {
+                return null;
+            }
+            for (var attribute : element.attributes()) {
+                String name = attribute.getKey();
+                if (element == source && name.equals("id")) { continue; }
+                if (allowCellSpans && Set.of("td", "th").contains(element.normalName())
+                        && Set.of("rowspan", "colspan").contains(name)) { continue; }
+                return null;
+            }
+            int listDepth = entry.listDepth() + (Set.of("ol", "ul").contains(element.normalName()) ? 1 : 0);
+            if (listDepth > 9) { throw new IllegalArgumentException("HTML list nesting exceeds model limit"); }
+            for (int index = node.childNodeSize() - 1; index >= 0; index--) {
+                pending.push(new Pending(node.childNode(index), listDepth));
+            }
+        }
+        return source.text();
+    }
+
+    private void structuralParagraph(Element source, Context context, List<Block> output, ImportFeature feature,
+            String text, String effect) {
+        state.unsupported(feature, location(source, context.block(), context.cells()),
+                "HTML structure cannot be represented as a semantic block", List.of(effect), Treatment.DEGRADE);
+        var style = css.get(source);
+        var runs = new ArrayList<InlineContent>();
+        append(runs, text, style, "");
+        output.add(Paragraph.mixed(context.block(), runs, style.paragraph(importer.format, context.indent())));
+    }
+
     private void list(Element source, List<Block> output, Context context, int depth, String parentList, int numberDepth) {
         if (depth > 9) { throw new IllegalArgumentException("HTML list nesting exceeds model limit"); }
+        if (flattenList(source, new Context(id(source), context.cells(), context.indent()), output, depth)) { return; }
+        if (invalidListChild(source)) { throw new IllegalArgumentException("invalid HTML list structure"); }
         boolean ordered = source.normalName().equals("ol"); String listId = ordered && parentList.isEmpty() ? id(source) : parentList;
         int level = ordered ? numberDepth + 1 : depth;
         int start = ordered && source.hasAttr("start") ? positiveInteger(source.attr("start")) : 1;
         int index = 0;
         for (var item : source.children()) {
-            state.work(1); if (!item.normalName().equals("li")) { throw new IllegalArgumentException("invalid HTML list structure"); }
             String id = id(item); attributes(item, id, context.cells());
             if (hidden(item, id, context.cells())) { index++; continue; }
             var inline = new ArrayList<Node>(); var nested = new ArrayList<Element>();
@@ -477,7 +639,7 @@ final class HtmlImportMapper {
                 markerText = marker.wholeText();
                 if (markerText.isEmpty() || css.get(marker).hidden) { throw new IllegalArgumentException("empty or hidden explicit HTML list marker"); }
                 if (markerLevel != 1 || !nested.isEmpty() || ordered && !markerText.matches("[1-9][0-9]*\\.")) {
-                    if (loss(marker, "LIST_MARKER", "complex explicit marker has no native list mapping", "LIST_STRUCTURE_FLATTENED", id, context.cells()) == Treatment.DEGRADE) {
+                    if (loss(marker, ImportFeature.LIST_MARKER, "complex explicit marker has no native list mapping", "LIST_STRUCTURE_FLATTENED", id, context.cells()) == Treatment.DEGRADE) {
                         output.add(Paragraph.mixed(id, content(inline, item, own), css.get(item).paragraph(importer.format, context.indent())));
                     }
                     for (var child : nested) { attributes(child, id(child), context.cells()); list(child, output, context, depth + 1, listId, ordered ? level : numberDepth); }
@@ -497,8 +659,25 @@ final class HtmlImportMapper {
             index++;
         }
     }
+    private boolean invalidListChild(Element source) {
+        for (var child : source.childNodes()) {
+            state.work(1);
+            if (child instanceof Element element && element.normalName().equals("li")
+                    || child instanceof TextNode text && text.isBlank()
+                    || child instanceof Comment) {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+    private void appendTable(Element source, Context context, int depth, List<Block> output) {
+        if (depth > com.mirakyux.export4j.model.SemanticTree.MAX_TABLE_DEPTH) {
+            throw new IllegalArgumentException("HTML table nesting exceeds model limit");
+        }
+        if (!flattenTable(source, context, output)) { output.add(table(source, context, depth)); }
+    }
     private Table table(Element source, Context context, int depth) {
-        if (depth > com.mirakyux.export4j.model.SemanticTree.MAX_TABLE_DEPTH) { throw new IllegalArgumentException("HTML table nesting exceeds model limit"); }
         var inputRows = new ArrayList<Element>(); int headers = 0; int declaredColumns = 0;
         for (var child : source.children()) {
             String tag = child.normalName();
@@ -545,12 +724,12 @@ final class HtmlImportMapper {
                 int width = cell.hasAttr("colspan") ? positiveInteger(cell.attr("colspan")) : 1;
                 int height = cell.hasAttr("rowspan") ? positiveInteger(cell.attr("rowspan")) : 1;
                 long slots = (long) width * height;
-                if (slots > state.limits.maxTableSlots() - state.tableSlots || height > inputRows.size() - rowIndex) { throw new IllegalArgumentException("HTML table coverage/budget exceeded"); }
+                if (height > inputRows.size() - rowIndex) { throw new IllegalArgumentException("HTML cell span exceeds table rows"); }
                 state.slots(slots); state.work(slots);
                 var path = new ArrayList<>(context.cells()); path.add(new CellLocation(context.block(), rowIndex, column, -1));
                 attributes(cell, context.block(), path);
                 if (css.get(cell).hidden) { throw new IllegalArgumentException("hidden HTML table cells cannot preserve grid coverage"); }
-                if (cell.normalName().equals("th") && rowIndex >= headers && !headerOnly) { loss(cell, "TABLE_HEADER_ROLE", "body header-cell role has no model association", "HEADER_ASSOCIATION_REMOVED", context.block(), path); }
+                if (cell.normalName().equals("th") && rowIndex >= headers && !headerOnly) { loss(cell, ImportFeature.TABLE_HEADER_ROLE, "body header-cell role has no model association", "HEADER_ASSOCIATION_REMOVED", context.block(), path); }
                 for (int y = rowIndex; y < rowIndex + height; y++) {
                     var coverage = occupied.computeIfAbsent(y, unused -> new HashSet<>());
                     for (int x = column; x < column + width; x++) { if (!coverage.add(x)) { throw new IllegalArgumentException("overlapping HTML table cells"); } }
@@ -562,7 +741,11 @@ final class HtmlImportMapper {
                 if (cell.children().stream().anyMatch(child -> Set.of("p", "table", "div").contains(child.normalName()))) {
                     var blocks = new ArrayList<Block>();
                     for (var child : cell.children()) {
-                        if (child.normalName().equals("table")) { String childId = id(child); attributes(child, childId, path); blocks.add(table(child, new Context(childId, List.copyOf(path), 0), depth + 1)); }
+                        if (child.normalName().equals("table")) {
+                            String childId = id(child);
+                            attributes(child, childId, path);
+                            appendTable(child, new Context(childId, List.copyOf(path), 0), depth + 1, blocks);
+                        }
                         else if (child.normalName().equals("p")) { block(child, blocks, own); }
                         else if (child.normalName().equals("div")) {
                             attributes(child, context.block(), path);
@@ -571,10 +754,10 @@ final class HtmlImportMapper {
                                     || child.textNodes().stream().anyMatch(text -> !text.isBlank()) || css.get(child).hidden) {
                                 throw new IllegalArgumentException("HTML cell table wrapper requires one visible table");
                             }
-                            if (loss(child, "TABLE_CELL_CONTAINER", "scroll wrapper geometry has no block-cell mapping",
+                            if (loss(child, ImportFeature.TABLE_CELL_CONTAINER, "scroll wrapper geometry has no block-cell mapping",
                                     "CELL_TABLE_WRAPPER_REMOVED", context.block(), path) == Treatment.DEGRADE) {
                                 var nested = child.child(0); String childId = id(nested); attributes(nested, childId, path);
-                                blocks.add(table(nested, new Context(childId, List.copyOf(path), 0), depth + 1));
+                                appendTable(nested, new Context(childId, List.copyOf(path), 0), depth + 1, blocks);
                             }
                         } else { throw new IllegalArgumentException("HTML block cell supports paragraphs and tables only"); }
                     }
@@ -583,7 +766,7 @@ final class HtmlImportMapper {
                         if (blocks.size() != 1 || !(blocks.getFirst() instanceof Paragraph paragraph)) {
                             throw new IllegalArgumentException("HTML header block cell requires one paragraph");
                         }
-                        var treatment = loss(cell, "TABLE_HEADER_PARAGRAPH", "repeating header cannot retain paragraph block geometry and identity",
+                        var treatment = loss(cell, ImportFeature.TABLE_HEADER_PARAGRAPH, "repeating header cannot retain paragraph block geometry and identity",
                                 "HEADER_PARAGRAPH_FLATTENED", context.block(), path);
                         value = TableCell.mixed(treatment == Treatment.DISCARD ? List.of() : paragraph.content(), format)
                                 .toBuilder().columnSpan(width).rowSpan(height).build();
@@ -596,7 +779,7 @@ final class HtmlImportMapper {
         }
         if (declaredColumns > columns) { throw new IllegalArgumentException("HTML column declarations exceed cell grid"); }
         var widths = new ArrayList<ColumnWidth>(); for (int column = 0; column < columns; column++) { widths.add(new ColumnWidth.Fraction(1)); }
-        if (borderless != 0 && borderless != cellCount) { state.unsupported("TABLE_BORDERS", location(source, context.block(), context.cells()), "the model uses one border flag for the complete table", List.of("MIXED_CELL_BORDER_OVERRIDES_REMOVED"), Treatment.DEGRADE); }
+        if (borderless != 0 && borderless != cellCount) { state.unsupported(ImportFeature.TABLE_BORDERS, location(source, context.block(), context.cells()), "the model uses one border flag for the complete table", List.of("MIXED_CELL_BORDER_OVERRIDES_REMOVED"), Treatment.DEGRADE); }
         var tableFormat = state.content == null ? TableFormat.DEFAULT : state.content.options.tableFormat();
         if (borderless == cellCount) { tableFormat = tableFormat.toBuilder().drawBorders(false).build(); }
         return new Table(context.block(), widths, rows, headers, tableFormat);
@@ -622,14 +805,14 @@ final class HtmlImportMapper {
         }
         if (count > state.limits.maxTableSlots()) { throw new IllegalArgumentException("HTML column declaration budget exceeded"); }
         state.work(count);
-        loss(group, "TABLE_COLUMNS", "column-group geometry has no supported model mapping", "COLUMNS_REPLACED_WITH_EQUAL_FRACTIONS", context.block(), context.cells());
+        loss(group, ImportFeature.TABLE_COLUMNS, "column-group geometry has no supported model mapping", "COLUMNS_REPLACED_WITH_EQUAL_FRACTIONS", context.block(), context.cells());
         return count;
     }
     private void attributes(Element element, String id, List<CellLocation> cells) {
         if (element == null || !checkedAttributes.add(element)) { return; }
         String tag = element.normalName();
         if (element.hasAttr("id") && !tag.matches("p|h[1-6]|table|li") && !layoutAnchors.contains(element)) {
-            loss(element, "SOURCE_ANCHOR", "source anchor has no corresponding model block", "ANCHOR_REMOVED", id, cells);
+            loss(element, ImportFeature.SOURCE_ANCHOR, "source anchor has no corresponding model block", "ANCHOR_REMOVED", id, cells);
         }
         for (var attribute : element.attributes()) {
             String name = attribute.getKey(); if (GLOBAL.contains(name)) { continue; }
@@ -640,16 +823,21 @@ final class HtmlImportMapper {
                 case "span" -> Set.of("data-export4j-marker", "data-export4j-level").contains(name);
                 default -> false;
             };
-            if (!allowed) { loss(element, "HTML_ATTRIBUTE", "HTML attribute has no supported semantic mapping", "ATTRIBUTE_REMOVED", id, cells); }
+            if (!allowed) { loss(element, ImportFeature.HTML_ATTRIBUTE, "HTML attribute has no supported semantic mapping", "ATTRIBUTE_REMOVED", id, cells); }
         }
     }
-    private Treatment loss(Node source, String feature, String reason, String effect, String id, List<CellLocation> cells) {
-        var treatment = state.policy.resolve("HTML", feature, "IMPORT").treatment();
+    private Treatment loss(Node source, ImportFeature feature, String reason, String effect, String id, List<CellLocation> cells) {
+        var treatment = state.rule(feature).treatment();
         return state.unsupported(feature, location(source, id, cells), reason, List.of(treatment == Treatment.DISCARD ? "UNSUPPORTED_SOURCE_PART_REMOVED" : effect), Treatment.DEGRADE, Treatment.DISCARD);
     }
     private String link(String raw, Element source, Context context) {
         var uri = safeLink(raw); if (!uri.isAbsolute() && importer.baseUri != null && !raw.startsWith("#")) { uri = importer.baseUri.resolve(uri); }
-        if (!uri.isAbsolute()) { loss(source, "RELATIVE_LINK", "relative/internal link has no explicit model destination", "LINK_TARGET_REMOVED", context.block(), context.cells()); return ""; }
+        if (!uri.isAbsolute()) {
+            state.unsupported(ImportFeature.RELATIVE_LINK, location(source, context.block(), context.cells()),
+                    "relative/internal link has no explicit model destination", List.of("LINK_TARGET_REMOVED"),
+                    Treatment.DEGRADE, Treatment.DISCARD);
+            return "";
+        }
         return new ExternalDestination(uri.toString()).uri();
     }
     private static URI safeLink(String value) {
@@ -667,6 +855,9 @@ final class HtmlImportMapper {
         return Integer.parseInt(value);
     }
     private static double dimension(String value) { return positiveInteger(value) * 0.75; }
+    private static void validateImageExtent(double extent) {
+        if (extent > 14_400) { throw new IllegalArgumentException("HTML image dimensions exceed model limit"); }
+    }
     static ProcessingIssue.Location location(Node node, String id, List<CellLocation> cells) {
         var range = node.sourceRange(); int start = range.isTracked() ? range.start().pos() : -1, end = range.isTracked() ? range.end().pos() : -1;
         if (node instanceof Element element && element.endSourceRange().isTracked() && start >= 0) { end = Math.max(end, element.endSourceRange().end().pos()); }

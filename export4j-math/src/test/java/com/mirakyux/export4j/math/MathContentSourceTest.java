@@ -3,6 +3,7 @@ package com.mirakyux.export4j.math;
 
 import com.mirakyux.export4j.adapter.template.XmlTemplate;
 import com.mirakyux.export4j.adapter.web.ContentImporter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.adapter.web.ImportLimits;
 import com.mirakyux.export4j.model.ContentOptions;
 import com.mirakyux.export4j.model.Document;
@@ -10,10 +11,17 @@ import com.mirakyux.export4j.model.DocumentMetadata;
 import com.mirakyux.export4j.model.DocumentTemplate;
 import com.mirakyux.export4j.model.ExecutionException;
 import com.mirakyux.export4j.model.ExecutionOptions;
+import com.mirakyux.export4j.model.ImageResource;
+import com.mirakyux.export4j.model.InlineImage;
 import com.mirakyux.export4j.model.PageSettings;
 import com.mirakyux.export4j.model.Paragraph;
 import com.mirakyux.export4j.model.SourceContentParser;
+import com.mirakyux.export4j.model.processing.ProcessingException;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy;
+import com.mirakyux.export4j.model.processing.ProcessingReport;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -41,6 +49,55 @@ class MathContentSourceTest {
             var local = source.read("three").options(ContentOptions.builder().rgb(0).build()).execute().document();
             assertEquals(0, ((Paragraph) local.blocks().getFirst()).inlines().getFirst().style().rgb());
         }
+    }
+
+    @Test void processingReportCoversRequestsAndXmlLeasesWithoutDuplicatingIssues() throws Exception {
+        var defaults = ContentOptions.builder().rawHtml(true).build();
+        var policy = ProcessingPolicy.builder()
+                .feature(ImportFeature.CSS_PROPERTY, ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DEGRADE)
+                .build();
+        String affectedElement = "<p style=\"cursor: pointer\">Retained</p>";
+        String markup = "<div><p>First</p>" + affectedElement + "<p>Last</p></div>";
+        String imageMarkup = "![Actual &amp; alt](missing)";
+        String mixed = "😀 Before $x^2$ " + imageMarkup + ".\r\n\r\n" + markup;
+        assertThrows(ProcessingException.class,
+                () -> MathContent.builder().defaults(defaults).build().read(mixed));
+        var bytes = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG9sAAAAASUVORK5CYII=");
+        var placeholder = new InlineImage(ImageResource.load(bytes), 12, 8, 1, "Configured");
+        var compiler = MathContent.builder().defaults(defaults).processingPolicy(policy)
+                .missingImagePlaceholder(placeholder).build();
+        var result = compiler.compile(source -> {
+            var request = source.read("mixed", mixed).execute();
+            assertEquals(2, request.report().warnings().size());
+            var css = request.report().warnings().stream().filter(issue -> issue.isFeature(ImportFeature.CSS_PROPERTY))
+                    .findFirst().orElseThrow().location();
+            assertEquals(affectedElement, mixed.substring(css.startUtf16(), css.endUtf16()));
+            var image = request.report().warnings().stream().filter(issue -> issue.isFeature(ImportFeature.IMAGE_RESOURCE))
+                    .findFirst().orElseThrow().location();
+            assertEquals(imageMarkup, mixed.substring(image.startUtf16(), image.endUtf16()));
+
+            var plain = source.read("plain", "No degraded content.").execute();
+            assertTrue(plain.report().issues().isEmpty());
+            var template = XmlTemplate.builder().contentParser(source).build().compile("""
+                    <document version="1">
+                      <content id="markup" content-format="HTML"><![CDATA[%s]]></content>
+                    </document>
+                    """.formatted(markup));
+            var xml = template.render(Map.of());
+            var blocks = new ArrayList<>(request.document().blocks());
+            blocks.addAll(plain.document().blocks());
+            blocks.addAll(xml.blocks());
+            return new Document(request.document().metadata(), request.document().pageSettings(), blocks);
+        });
+        assertEquals(ProcessingReport.Phase.ACTUAL, result.report().phase());
+        assertEquals(List.of("MARKDOWN", "MARKDOWN", "HTML"), result.report().warnings().stream()
+                .map(issue -> issue.sourceFormat()).toList());
+        assertEquals(result.report().issues(), result.report().losses());
+        assertEquals(1, result.docx().equations().size());
+        assertEquals(placeholder.toBuilder().altText("Actual & alt").build(),
+                ((Paragraph) result.document().blocks().getFirst()).images().getFirst().image());
+        assertTrue(result.degradations().isEmpty());
+        assertTrue(compiler.readVisual("Clean $y$.").report().issues().isEmpty());
     }
 
     @Test void inputNodesTextAndTableSlotsAccumulateAcrossRequests() throws Exception {

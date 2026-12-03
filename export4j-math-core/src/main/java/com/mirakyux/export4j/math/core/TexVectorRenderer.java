@@ -51,9 +51,6 @@ import org.scilab.forge.jlatexmath.TeXIcon;
 /** The optional Java2D boundary. Only fixed bundled fonts and black filled paths leave it. */
 final class TexVectorRenderer {
     private static final ReentrantLock LOCK = new ReentrantLock();
-    private static final List<String> FONT_RESOURCES = List.of(
-            "base/jlm_cmmi10.ttf", "base/jlm_cmex10.ttf",
-            "latin/jlm_cmr10.ttf", "latin/optional/jlm_cmti10.ttf", "maths/jlm_cmsy10.ttf");
     private static Map<String, Font> embeddedFonts;
 
     private TexVectorRenderer() { }
@@ -64,12 +61,12 @@ final class TexVectorRenderer {
 
     static InlineVector prepare(String tex, MathOptions options, MathTextFonts textFonts) {
         java.util.Objects.requireNonNull(textFonts, "textFonts");
-        boolean literalText = TexVectorSyntax.validate(tex, options, !textFonts.isEmpty());
+        var syntax = TexVectorSyntax.validate(tex, options, !textFonts.isEmpty());
         try {
             // A deferred font source can do I/O or call application code. Resolve it outside
             // the renderer lock, and only for formulas that use explicit text fonts.
-            var prepared = literalText ? textFonts.resolve() : MathTextFonts.EMPTY;
-            return render(tex, options, prepared);
+            var prepared = syntax.hasLiteralText() ? textFonts.resolve() : MathTextFonts.EMPTY;
+            return render(tex, syntax.renderingSource(), options, prepared);
         } catch (MathException | ExecutionException | UncheckedIOException failure) {
             throw failure;
         } catch (RuntimeException failure) {
@@ -77,7 +74,7 @@ final class TexVectorRenderer {
         }
     }
 
-    private static InlineVector render(String tex, MathOptions options, MathTextFonts textFonts) {
+    private static InlineVector render(String tex, String renderingSource, MathOptions options, MathTextFonts textFonts) {
         acquire();
         try {
             ExecutionContext.checkpoint();
@@ -87,7 +84,7 @@ final class TexVectorRenderer {
                     || TeXFormula.externalFontMap.containsKey(Character.UnicodeBlock.BASIC_LATIN)) {
                 throw new MathException(MathException.Reason.RENDERING_FAILED);
             }
-            var icon = TexExplicitText.formula(tex, textFonts, options).createTeXIcon(options.display()
+            var icon = TexExplicitText.formula(renderingSource, textFonts, options).createTeXIcon(options.display()
                     ? TeXConstants.STYLE_DISPLAY : TeXConstants.STYLE_TEXT, (float) options.fontSize());
             ExecutionContext.checkpoint();
             icon.setForeground(Color.BLACK);
@@ -140,9 +137,9 @@ final class TexVectorRenderer {
     private static Map<String, Font> fonts() {
         if (embeddedFonts == null) {
             var result = new HashMap<String, Font>();
-            for (String resource : FONT_RESOURCES) {
+            for (String resource : BundledTexResources.fonts()) {
                 ExecutionContext.checkpoint();
-                try (var input = TeXFormula.class.getResourceAsStream("fonts/" + resource)) {
+                try (var input = TeXFormula.class.getResourceAsStream(resource)) {
                     if (input == null) { throw new MathException(MathException.Reason.RENDERING_FAILED); }
                     Font font = Font.createFont(Font.TRUETYPE_FONT, input);
                     result.put(font.getPSName(), font);

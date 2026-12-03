@@ -7,6 +7,7 @@
 | 版本 | 获取方式 | 使用前确认 |
 | --- | --- | --- |
 | `0.1.0-rc.4` | Maven Central，29 个库及 BOM | 当前发布候选。依赖选择和升级步骤见 [RC4 说明](releases/0.1.0-rc.4.md) |
+| `0.1.0-rc.5` | 从 `develop` 构建到本地 Maven 仓库 | 本地构建与隔离消费已验收。公式、导入策略和升级注意事项见 [RC5 候选说明](releases/0.1.0-rc.5.md) |
 | `0.1.0-rc.3` | Maven Central，16 个库及 BOM | 历史发布候选。功能范围见 [RC3 说明](releases/0.1.0-rc.3.md) |
 | `develop`／`0.1.0-SNAPSHOT` | 从源码构建，默认本地仓库为 `build/repository/` | 适用于验证当前源码。构建和消费见[发布规范](releasing.md#本地验证流程) |
 | `0.0.0-verification-*` | 验收记录中指定的本地隔离仓库 | 用于锁定一次测试的制品和摘要，不是可从 Central 安装的正式版本 |
@@ -35,8 +36,8 @@ Java 基线为 21。BOM 对齐同批模块版本。`export4j-designer` 是可选
 
 平台覆盖、稳定 API／版本及更广输入兼容的待办，以[能力缺口表](capability-gaps.md)为准；推进顺序见[执行计划](remaining-capabilities-plan.md)。
 
-## 如何阅读验收资料
+## 验收记录
 
-[架构优化接入验收](verification/architecture-convergence.md)的 2026-11-20 批次通过 2,762 项 Java 测试、SNAPSHOT 与本地临时签名版本的两种元数据消费、单 starter 装配及新增 23 页 PDF 双引擎检查。该批 DOCX 验收范围为标准结构检查。对象绑定的专项验收见[统一入口记录](verification/easy-export.md#2026-11-14-dto-record-绑定补齐)。正式发布证据见[已发布候选记录](releasing.md#已发布候选记录)。
+RC5 本地候选已通过全量构建、Gradle 元数据与仅 POM 的隔离消费，以及受影响的输出验证。已发布版本的证据和历史测试结果见相应记录。[RC5 候选验收](releases/0.1.0-rc.5.md) · [已发布候选记录](releasing.md#已发布候选记录)
 
 [验收导航](verification/README.md)按主题连接实际证据；阶段文件保留各自日期、输入、工具与限制。[ADR](adr/README.md)解释设计取舍，“已采纳”不等于已经完成全部输出验收。发布到 Central、文档站部署和搜索引擎收录是分别验证的结果。

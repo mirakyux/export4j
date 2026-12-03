@@ -40,7 +40,7 @@ class InlineVectorImportExportTest {
                 new VectorResource.Segment(VectorResource.Operation.CLOSE, List.of()))), logical);
     }
     private static ProcessingPolicy degrade() {
-        return ProcessingPolicy.builder().feature("INLINE_VECTOR", ProcessingPolicy.Action.WARN,
+        return ProcessingPolicy.builder().feature(ExportFeature.INLINE_VECTOR.name(), ProcessingPolicy.Action.WARN,
                 ProcessingPolicy.Treatment.DEGRADE).build();
     }
     @Test void htmlRegistrationSnapshotsPathsLogicalTextAndSourceMarker() throws Exception {
@@ -123,7 +123,7 @@ class InlineVectorImportExportTest {
             assertTrue(bytes.toString(StandardCharsets.UTF_8).contains("https://example.com/math"));
             assertFalse(bytes.toString(StandardCharsets.UTF_8).contains("<svg"));
             for (var treatment : List.of(ProcessingPolicy.Treatment.PRESERVE, ProcessingPolicy.Treatment.DISCARD)) {
-                var unavailable = ProcessingPolicy.builder().feature("INLINE_VECTOR", ProcessingPolicy.Action.WARN, treatment).build();
+                var unavailable = ProcessingPolicy.builder().feature(ExportFeature.INLINE_VECTOR.name(), ProcessingPolicy.Action.WARN, treatment).build();
                 assertThrows(IllegalArgumentException.class, () -> DocumentConversion.from(document).policy(unavailable).prepare(target));
             }
         }

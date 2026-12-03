@@ -65,7 +65,7 @@ public final class XmlTemplateBundleExample {
     }
 
     private static void render(XmlTemplateBundle bundle, String name, String title, boolean approved) throws IOException {
-        var face = TrueTypeFontLoader.load(bundle.fonts().get("Regular.ttf"));
+        var face = TrueTypeFontLoader.load(bundle.fontResources().get("Regular.ttf").bytes());
         var engine = DocumentEngine.builder(FontGroup.strict(List.of(face))).build();
         var document = bundle.compile().render(Map.of("title", title, "approved", approved,
                 "items", List.of(Map.of("name", "Alpha", "count", 2), Map.of("name", "Beta", "count", 3))));

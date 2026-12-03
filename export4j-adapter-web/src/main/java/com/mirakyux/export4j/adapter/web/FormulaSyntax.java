@@ -4,6 +4,7 @@ package com.mirakyux.export4j.adapter.web;
 import com.mirakyux.export4j.model.ExecutionContext;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Objects;
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
@@ -35,6 +36,9 @@ public final class FormulaSyntax {
                 throw new IllegalArgumentException("invalid formula span");
             }
         }
+        Span decodeHtml() {
+            return new Span(start, end, org.jsoup.parser.Parser.unescapeEntities(tex, false), display);
+        }
     }
 
     /** A source, formula-count or TeX-length limit was exceeded; never contains source text. */
@@ -48,7 +52,7 @@ public final class FormulaSyntax {
         if (maxSource < 0 || maxCount < 0 || maxTex < 0) { throw new IllegalArgumentException("negative formula limit"); }
         if (source.length() > maxSource) { throw new LimitExceededException(); }
         ExecutionContext.checkpoint();
-        return markdown(source, parser().parse(source), maxCount, maxTex, false);
+        return markdown(source, parser().parse(source), maxCount, maxTex, false, null);
     }
 
     /** Recognizes only explicit delimiters; plain text has no protected Markdown contexts. */
@@ -61,10 +65,9 @@ public final class FormulaSyntax {
     /** Delimited formulas in HTML text, excluding tag attributes, comments and literal containers.
      * Offsets remain in encoded HTML; TeX character references are decoded once. */
     static List<Span> html(String source, int maxCount, int maxTex, boolean protectTables) {
-        var protectedSource = new boolean[source.length()]; var tags = new boolean[source.length()];
-        protectHtml(source, protectedSource, tags, protectTables);
-        return scan(source, protectedSource, tags, maxCount, maxTex).stream()
-                .map(span -> new Span(span.start(), span.end(), org.jsoup.parser.Parser.unescapeEntities(span.tex(), false), span.display())).toList();
+        var protectedSource = new boolean[source.length()];
+        protectHtml(source, protectedSource, protectTables);
+        return scan(source, protectedSource, maxCount, maxTex).stream().map(Span::decodeHtml).toList();
     }
 
     static Parser parser() {
@@ -72,40 +75,37 @@ public final class FormulaSyntax {
                 .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES).build();
     }
 
-    static List<Span> markdown(String source, Node tree, int maxCount, int maxTex, boolean protectTables) {
-        return markdown(source, tree, maxCount, maxTex, protectTables, false);
-    }
-
-    static List<Span> markdown(String source, Node tree, int maxCount, int maxTex, boolean protectTables, boolean rawHtml) {
+    /** A non-null mask enables raw HTML and records the original intervals rendered as HTML blocks. */
+    static List<Span> markdown(String source, Node tree, int maxCount, int maxTex, boolean protectTables, BitSet rawHtmlBlocks) {
         var protectedSource = new boolean[source.length()];
-        var tags = rawHtml ? new boolean[source.length()] : null;
         Node node = tree.getFirstChild();
         while (node != null) {
             ExecutionContext.checkpoint();
             boolean protect = node instanceof Code || node instanceof FencedCodeBlock || node instanceof IndentedCodeBlock
-                    || !rawHtml && (node instanceof HtmlInline || node instanceof HtmlBlock) || node instanceof Link
+                    || rawHtmlBlocks == null && (node instanceof HtmlInline || node instanceof HtmlBlock) || node instanceof Link
                     || node instanceof Image || node instanceof LinkReferenceDefinition || protectTables && node instanceof TableBlock;
             if (protect) {
                 for (var span : node.getSourceSpans()) {
                     int start = span.getInputIndex();
                     Arrays.fill(protectedSource, start, start + span.getLength(), true);
                 }
+            } else if (node instanceof HtmlBlock && rawHtmlBlocks != null) {
+                for (var span : node.getSourceSpans()) {
+                    int start = span.getInputIndex();
+                    rawHtmlBlocks.set(start, start + span.getLength());
+                }
             }
             if (!protect && node.getFirstChild() != null) { node = node.getFirstChild(); continue; }
             while (node != tree && node.getNext() == null) { node = node.getParent(); }
             node = node == tree ? null : node.getNext();
         }
-        if (rawHtml) { protectHtml(source, protectedSource, tags, protectTables); }
-        return scan(source, protectedSource, tags, maxCount, maxTex);
-    }
-
-    private static List<Span> scan(String source, boolean[] protectedSource, int maxCount, int maxTex) {
-        return scan(source, protectedSource, null, maxCount, maxTex);
+        if (rawHtmlBlocks != null) { protectHtml(source, protectedSource, protectTables); }
+        return scan(source, protectedSource, maxCount, maxTex);
     }
 
     /** Protects real tag/attribute syntax while leaving HTML body text available to explicit math.
      * This is lexical masking only; all HTML safety and structural validation happens in the mapper. */
-    private static void protectHtml(String source, boolean[] protectedSource, boolean[] tags, boolean protectTables) {
+    private static void protectHtml(String source, boolean[] protectedSource, boolean protectTables) {
         var containers = new java.util.ArrayDeque<String>();
         for (int i = 0; i < source.length(); i++) {
             ExecutionContext.checkpoint();
@@ -135,8 +135,8 @@ public final class FormulaSyntax {
             }
             if (end == source.length() || source.charAt(end) != '>') { continue; }
             String name = source.substring(nameStart, nameEnd).toLowerCase(java.util.Locale.ROOT);
-            Arrays.fill(tags, i, end + 1, true);
-            if (!containers.isEmpty()) { Arrays.fill(protectedSource, i, end + 1, true); }
+            // Replacing a span across a tag would remove that markup before HTML parsing.
+            Arrays.fill(protectedSource, i, end + 1, true);
             if (List.of("code", "pre", "a", "style", "script").contains(name) || protectTables && name.equals("table")) {
                 if (closing && !containers.isEmpty() && containers.peek().equals(name)) { containers.pop(); }
                 else if (!closing && source.charAt(end - 1) != '/') { containers.push(name); }
@@ -146,11 +146,11 @@ public final class FormulaSyntax {
     }
     private static boolean asciiLetter(char value) { return value >= 'A' && value <= 'Z' || value >= 'a' && value <= 'z'; }
 
-    private static List<Span> scan(String source, boolean[] protectedSource, boolean[] tags, int maxCount, int maxTex) {
+    private static List<Span> scan(String source, boolean[] protectedSource, int maxCount, int maxTex) {
         var result = new ArrayList<Span>();
         for (int i = 0; i < source.length(); i++) {
             ExecutionContext.checkpoint();
-            if (source.charAt(i) != '$' || protectedSource != null && protectedSource[i] || tags != null && tags[i] || escaped(source, i)) { continue; }
+            if (source.charAt(i) != '$' || protectedSource != null && protectedSource[i] || escaped(source, i)) { continue; }
             boolean display = i + 1 < source.length() && source.charAt(i + 1) == '$';
             int delimiter = display ? 2 : 1;
             if (display && !lineStart(source, i)) { i++; continue; }
@@ -162,14 +162,12 @@ public final class FormulaSyntax {
                 scanned = j; ExecutionContext.checkpoint();
                 char c = source.charAt(j);
                 if (protectedSource != null && protectedSource[j] || !display && (c == '\n' || c == '\r')) { break; }
-                if (tags != null && tags[j]) { continue; }
                 if (c != '$' || escaped(source, j)) { continue; }
                 if (display) {
                     if (j + 1 < source.length() && source.charAt(j + 1) == '$' && lineEnd(source, j + 2)) { closing = j; break; }
                     if (j + 1 < source.length() && source.charAt(j + 1) == '$' && lineStart(source, j)) { restart = true; break; }
                 } else if (j > start && !Character.isWhitespace(source.charAt(j - 1))
-                        && (j + 1 == source.length() || !Character.isDigit(source.charAt(j + 1)))
-                        && (j + 1 == source.length() || source.charAt(j + 1) != '$')) { closing = j; break; }
+                        && canCloseInline(source, j)) { closing = j; break; }
                 else if (j + 1 < source.length() && !Character.isWhitespace(source.charAt(j + 1))) { restart = true; break; }
             }
             if (closing < 0) { i = restart ? scanned - 1 : scanned; continue; }
@@ -179,6 +177,15 @@ public final class FormulaSyntax {
             i = closing + delimiter - 1;
         }
         return List.copyOf(result);
+    }
+
+    private static boolean canCloseInline(String source, int at) {
+        if (at + 1 == source.length()) { return true; }
+        char next = source.charAt(at + 1);
+        if (next != '$') { return !Character.isDigit(next); }
+        // In $a$$b$ the first inner dollar closes a and the next opens b.
+        return at + 2 < source.length() && source.charAt(at + 2) != '$'
+                && !Character.isWhitespace(source.charAt(at + 2));
     }
 
     private static boolean escaped(String source, int at) {

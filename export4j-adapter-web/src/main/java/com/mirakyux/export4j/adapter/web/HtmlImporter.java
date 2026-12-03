@@ -185,7 +185,7 @@ public final class HtmlImporter {
                 var mapper = new HtmlImportMapper(importer, state);
                 mapper.validate(tree);
                 if (!parser.getErrors().isEmpty()) {
-                    state.unsupported("HTML_REPAIR", HtmlImportMapper.location(tree, "", java.util.List.of()),
+                    state.unsupported(ImportFeature.HTML_REPAIR, HtmlImportMapper.location(tree, "", java.util.List.of()),
                             "HTML parser repaired input syntax", java.util.List.of("SOURCE_TREE_REPAIRED"), ProcessingPolicy.Treatment.DEGRADE);
                 }
                 var document = mapper.map(tree);

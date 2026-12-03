@@ -68,7 +68,7 @@ final class DocxMathXml {
             }
             case DocxMath.Nary nary -> {
                 result = math(owner, "nary"); var pr = math(owner, "naryPr");
-                pr.appendChild(property(owner, "chr", operator(nary.operator()))); pr.appendChild(property(owner, "limLoc", location(nary.limits())));
+                pr.appendChild(property(owner, "chr", nary.operator().symbol())); pr.appendChild(property(owner, "limLoc", location(nary.limits())));
                 pr.appendChild(property(owner, "grow", nary.grow() ? "1" : "0")); pr.appendChild(property(owner, "subHide", nary.lower().isEmpty() ? "1" : "0")); pr.appendChild(property(owner, "supHide", nary.upper().isEmpty() ? "1" : "0")); result.appendChild(pr);
                 arg(result, "sub", nary.lower().orElseGet(() -> new DocxMath.Sequence(List.of()))); arg(result, "sup", nary.upper().orElseGet(() -> new DocxMath.Sequence(List.of()))); arg(result, "e", nary.operand());
             }
@@ -88,6 +88,20 @@ final class DocxMathXml {
             case DocxMath.Function function -> { result = math(owner, "func"); arg(result, "fName", function.name()); arg(result, "e", function.argument()); }
             case DocxMath.LowerLimit limit -> { result = math(owner, "limLow"); arg(result, "e", limit.base()); arg(result, "lim", limit.limit()); }
             case DocxMath.UpperLimit limit -> { result = math(owner, "limUpp"); arg(result, "e", limit.base()); arg(result, "lim", limit.limit()); }
+            case DocxMath.Accent accent -> {
+                result = math(owner, "acc");
+                var pr = math(owner, "accPr");
+                pr.appendChild(property(owner, "chr", accent.marker()));
+                result.appendChild(pr);
+                arg(result, "e", accent.base());
+            }
+            case DocxMath.Bar bar -> {
+                result = math(owner, "bar");
+                var pr = math(owner, "barPr");
+                pr.appendChild(property(owner, "pos", bar.position() == DocxMath.BarPosition.ABOVE ? "top" : "bot"));
+                result.appendChild(pr);
+                arg(result, "e", bar.base());
+            }
             case DocxMath.Sequence ignored -> throw new IllegalArgumentException("sequence already handled");
         }
         owner.appendChild(result);
@@ -95,8 +109,10 @@ final class DocxMathXml {
     private static void arg(Element owner, String name, DocxMath value) { var argument = math(owner, name); append(argument, value); owner.appendChild(argument); }
     static String location(DocxMath.LimitLocation value) { return value == DocxMath.LimitLocation.SUB_SUP ? "subSup" : "undOvr"; }
     static DocxMath.LimitLocation location(String value) throws IOException { return switch (value) { case "subSup" -> DocxMath.LimitLocation.SUB_SUP; case "undOvr" -> DocxMath.LimitLocation.UNDER_OVER; default -> throw invalid(); }; }
-    private static String operator(DocxMath.Operator value) { return switch (value) { case INTEGRAL -> "∫"; case DOUBLE_INTEGRAL -> "∬"; case CONTOUR_INTEGRAL -> "∮"; case SUM -> "∑"; case PRODUCT -> "∏"; }; }
-    private static DocxMath.Operator operator(String value) throws IOException { return switch (value) { case "∫" -> DocxMath.Operator.INTEGRAL; case "∬" -> DocxMath.Operator.DOUBLE_INTEGRAL; case "∮" -> DocxMath.Operator.CONTOUR_INTEGRAL; case "∑" -> DocxMath.Operator.SUM; case "∏" -> DocxMath.Operator.PRODUCT; default -> throw invalid(); }; }
+    private static DocxMath.Operator operator(String value) throws IOException {
+        if (value.codePointCount(0, value.length()) != 1) { throw invalid(); }
+        return DocxMath.Operator.fromCodePoint(value.codePointAt(0)).orElseThrow(DocxMathXml::invalid);
+    }
 
     static final class Reader {
         private final DocxMathLimits limits; private final DocxMathSettings settings;
@@ -123,6 +139,23 @@ final class DocxMathXml {
             if (name.equals("r")) { return run(source); }
             if (name.equals("m")) { return matrix(source, depth); }
             if (name.equals("d")) { return delimiter(source, depth); }
+            if (name.equals("acc")) {
+                var content = structure(source, "accPr", List.of("e"));
+                var values = properties(content.properties(), controls(Set.of("chr")));
+                var character = values.get("chr");
+                String marker = character == null ? "\u0302" : value(character, "");
+                return new DocxMath.Accent(expression(content.arguments().getFirst(), depth + 1), marker);
+            }
+            if (name.equals("bar")) {
+                var content = structure(source, "barPr", List.of("e"));
+                var values = properties(content.properties(), controls(Set.of("pos")));
+                var position = switch (value(values.get("pos"), "bot")) {
+                    case "top" -> DocxMath.BarPosition.ABOVE;
+                    case "bot" -> DocxMath.BarPosition.BELOW;
+                    default -> throw invalid();
+                };
+                return new DocxMath.Bar(expression(content.arguments().getFirst(), depth + 1), position);
+            }
             String pr = switch (name) { case "f" -> "fPr"; case "sSub" -> "sSubPr"; case "sSup" -> "sSupPr"; case "sSubSup" -> "sSubSupPr"; case "rad" -> "radPr"; case "nary" -> "naryPr"; case "func" -> "funcPr"; case "limLow" -> "limLowPr"; case "limUpp" -> "limUppPr"; default -> throw invalid(); };
             List<String> names = switch (name) { case "f" -> List.of("num", "den"); case "sSub" -> List.of("e", "sub"); case "sSup" -> List.of("e", "sup"); case "sSubSup" -> List.of("e", "sub", "sup"); case "rad" -> List.of("deg", "e"); case "nary" -> List.of("sub", "sup", "e"); case "func" -> List.of("fName", "e"); default -> List.of("e", "lim"); };
             var content = structure(source, pr, names); var properties = properties(content.properties(), controls(switch (name) { case "f" -> Set.of("type"); case "rad" -> Set.of("degHide"); case "nary" -> Set.of("chr", "limLoc", "grow", "subHide", "supHide"); case "sSubSup" -> Set.of("alnScr"); default -> Set.of(); }));
@@ -131,7 +164,7 @@ final class DocxMathXml {
                 return new DocxMath.Radical(expression(content.arguments().get(1), depth + 1), degree);
             }
             if (name.equals("nary")) {
-                var operator = operator(value(properties.get("chr"), "∫"));
+                var operator = operator(value(properties.get("chr"), DocxMath.Operator.INTEGRAL.symbol()));
                 var defaultLocation = Set.of(DocxMath.Operator.INTEGRAL, DocxMath.Operator.DOUBLE_INTEGRAL, DocxMath.Operator.CONTOUR_INTEGRAL).contains(operator) ? settings.integralLimits() : settings.naryLimits();
                 var lower = optional(content.arguments().get(0), depth + 1, on(properties.get("subHide"), false));
                 var upper = optional(content.arguments().get(1), depth + 1, on(properties.get("supHide"), false));

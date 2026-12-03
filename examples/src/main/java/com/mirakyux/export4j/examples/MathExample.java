@@ -80,7 +80,7 @@ public final class MathExample {
             }
         }
         var rejected = MarkdownMath.builder().fallback(MarkdownMath.Fallback.KEEP_SOURCE).build()
-                .docx("Explicit unsupported formula: $\\sum_{i=1}^n i$.");
+                .docx("Explicit unsupported formula: $\\dfrac{x}{y}$.");
         if (rejected.degradations().size() != 1 || !rejected.document().equations().isEmpty()) {
             throw new IOException("native unsupported subset must retain its reported source");
         }

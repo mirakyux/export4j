@@ -58,6 +58,8 @@ final class DocxMathSupport {
             case DocxMath.Function function -> List.of(function.name(), function.argument());
             case DocxMath.LowerLimit limit -> List.of(limit.base(), limit.limit());
             case DocxMath.UpperLimit limit -> List.of(limit.base(), limit.limit());
+            case DocxMath.Accent accent -> List.of(accent.base());
+            case DocxMath.Bar bar -> List.of(bar.base());
         };
     }
     static com.mirakyux.export4j.model.InlineStyle markerStyle(com.mirakyux.export4j.model.Paragraph paragraph, int at) {
@@ -105,6 +107,8 @@ final class DocxMathSupport {
             case DocxMath.Function function -> new DocxMath.Function(inherit(function.name(), appearance, paragraphSize), inherit(function.argument(), appearance, paragraphSize));
             case DocxMath.LowerLimit limit -> new DocxMath.LowerLimit(inherit(limit.base(), appearance, paragraphSize), inherit(limit.limit(), appearance, paragraphSize));
             case DocxMath.UpperLimit limit -> new DocxMath.UpperLimit(inherit(limit.base(), appearance, paragraphSize), inherit(limit.limit(), appearance, paragraphSize));
+            case DocxMath.Accent accent -> new DocxMath.Accent(inherit(accent.base(), appearance, paragraphSize), accent.marker());
+            case DocxMath.Bar bar -> new DocxMath.Bar(inherit(bar.base(), appearance, paragraphSize), bar.position());
         };
     }
     static DocxMath canonical(DocxMath node) {
@@ -130,6 +134,8 @@ final class DocxMathSupport {
             case DocxMath.Function function -> new DocxMath.Function(canonical(function.name()), canonical(function.argument()));
             case DocxMath.LowerLimit limit -> new DocxMath.LowerLimit(canonical(limit.base()), canonical(limit.limit()));
             case DocxMath.UpperLimit limit -> new DocxMath.UpperLimit(canonical(limit.base()), canonical(limit.limit()));
+            case DocxMath.Accent accent -> new DocxMath.Accent(canonical(accent.base()), accent.marker());
+            case DocxMath.Bar bar -> new DocxMath.Bar(canonical(bar.base()), bar.position());
         };
     }
 }

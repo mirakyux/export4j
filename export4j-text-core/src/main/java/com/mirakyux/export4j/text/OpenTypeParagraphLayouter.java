@@ -9,6 +9,7 @@ import com.mirakyux.export4j.model.InlineField;
 import java.awt.Shape;
 import java.awt.font.FontRenderContext;
 import java.awt.font.TextAttribute;
+import java.awt.font.TextHitInfo;
 import java.awt.font.TextMeasurer;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.PathIterator;
@@ -17,6 +18,7 @@ import java.text.AttributedString;
 import java.text.Bidi;
 import java.text.BreakIterator;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,8 +26,11 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.NavigableSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.IntToDoubleFunction;
 import com.mirakyux.export4j.font.MissingGlyphPolicy;
 import com.mirakyux.export4j.font.FontData;
 import com.mirakyux.export4j.font.FontFace;
@@ -69,30 +74,23 @@ final class OpenTypeParagraphLayouter {
     private record Range(int start, int end, Font font, StyledSpan style, InlineImage image, InlineField field, InlineGraphic graphic) {
         Range(int start, int end, Font font, StyledSpan style) { this(start, end, font, style, null, null, null); }
     }
-    private static final class VectorGraphic extends GraphicAttribute {
-        private final InlineGraphic graphic;
-        VectorGraphic(InlineGraphic graphic) { super(ROMAN_BASELINE); this.graphic = graphic; }
-        @Override public float getAscent() { return (float) graphic.ascent(); }
-        @Override public float getDescent() { return (float) graphic.descent(); }
-        @Override public float getAdvance() { return (float) graphic.width(); }
+    private static final class ObjectGraphic extends GraphicAttribute {
+        private final double width;
+        private final float ascent;
+        private final float descent;
+
+        ObjectGraphic(double width, double ascent, double descent) {
+            super(ROMAN_BASELINE);
+            this.width = width;
+            this.ascent = (float) ascent;
+            this.descent = (float) descent;
+        }
+        @Override public float getAscent() { return ascent; }
+        @Override public float getDescent() { return descent; }
+        @Override public float getAdvance() { return (float) width; }
         @Override public void draw(Graphics2D graphics, float x, float y) { /* Measurement only. */ }
     }
-    private static final class FieldGraphic extends GraphicAttribute {
-        private final InlineField field;
-        FieldGraphic(InlineField field) { super(ROMAN_BASELINE); this.field = field; }
-        @Override public float getAscent() { return (float) Math.max(0, field.style().fontSize() - field.style().baselineShift()); }
-        @Override public float getDescent() { return (float) Math.max(0, field.style().baselineShift()); }
-        @Override public float getAdvance() { return (float) field.width(); }
-        @Override public void draw(Graphics2D graphics, float x, float y) { /* Resolved after pagination. */ }
-    }
-    private static final class ImageGraphic extends GraphicAttribute {
-        private final InlineImage image;
-        ImageGraphic(InlineImage image) { super(ROMAN_BASELINE); this.image = image; }
-        @Override public float getAscent() { return (float) Math.max(0, image.height() - image.baselineShift()); }
-        @Override public float getDescent() { return (float) Math.max(0, image.baselineShift()); }
-        @Override public float getAdvance() { return (float) image.width(); }
-        @Override public void draw(Graphics2D graphics, float x, float y) { /* Measuring only; backends consume precomputed boxes. */ }
-    }
+
     private record Prepared(String value, List<Integer> source, List<Range> ranges,
             NavigableSet<Integer> boundaries) { }
 
@@ -144,13 +142,36 @@ final class OpenTypeParagraphLayouter {
                 lines.add(new TextLine(start, end, 0, lines.size() * style.lineHeight() + ascent, 0, List.of()));
             } else {
                 var attributed = new AttributedString(value);
+                var objects = new TreeMap<Integer, ObjectGraphic>();
                 for (var range : prepared.ranges()) {
-                    if (range.graphic() != null) { attributed.addAttribute(TextAttribute.CHAR_REPLACEMENT, new VectorGraphic(range.graphic()), range.start(), range.end()); }
-                    else if (range.field() != null) { attributed.addAttribute(TextAttribute.CHAR_REPLACEMENT, new FieldGraphic(range.field()), range.start(), range.end()); }
-                    else if (range.image() != null) { attributed.addAttribute(TextAttribute.CHAR_REPLACEMENT, new ImageGraphic(range.image()), range.start(), range.end()); }
-                    else { attributed.addAttribute(TextAttribute.FONT, range.font(), range.start(), range.end()); }
+                    if (range.font() != null) {
+                        attributed.addAttribute(TextAttribute.FONT, range.font(), range.start(), range.end());
+                        continue;
+                    }
+                    ObjectGraphic object;
+                    if (range.graphic() != null) {
+                        var graphic = range.graphic();
+                        object = new ObjectGraphic(graphic.width(), graphic.ascent(), graphic.descent());
+                    } else if (range.field() != null) {
+                        var field = range.field();
+                        double shift = field.style().baselineShift();
+                        object = new ObjectGraphic(field.width(), Math.max(0, field.style().fontSize() - shift), Math.max(0, shift));
+                    } else {
+                        var image = range.image();
+                        object = new ObjectGraphic(image.width(), Math.max(0, image.height() - image.baselineShift()), Math.max(0, image.baselineShift()));
+                    }
+                    objects.put(range.start(), object);
+                    attributed.addAttribute(TextAttribute.CHAR_REPLACEMENT, object, range.start(), range.end());
                 }
-                var measurer = new TextMeasurer(attributed.getIterator(), FRC);
+                var breakEstimator = new TextMeasurer(attributed.getIterator(), FRC);
+                // GraphicAttribute only exposes float advances. Keep the JDK estimate for speed,
+                // but measure text with zero-width object markers and place the model widths in double.
+                for (var entry : objects.entrySet()) {
+                    var object = entry.getValue();
+                    attributed.addAttribute(TextAttribute.CHAR_REPLACEMENT, new ObjectGraphic(0, object.ascent, object.descent),
+                            entry.getKey(), entry.getKey() + 1);
+                }
+                var measurer = objects.isEmpty() ? breakEstimator : new TextMeasurer(attributed.getIterator(), FRC);
                 var natural = BreakIterator.getLineInstance(Locale.ROOT);
                 natural.setText(value);
                 var boundaries = prepared.boundaries();
@@ -165,14 +186,14 @@ final class OpenTypeParagraphLayouter {
                     if (available > Float.MAX_VALUE) { throw new IllegalArgumentException("line width exceeds shaping range"); }
                     // Verify TextMeasurer's estimate against its actual line advance. Atomic graphics can
                     // make the estimate reject a line at its own previously measured auto-column width.
-                    int fit = measurer.getLineBreakIndex(position, (float) available);
+                    int fit = breakEstimator.getLineBreakIndex(position, (float) available);
                     fit = boundaries.floor(fit);
-                    while (fit > position && measurer.getLayout(position, fit).getAdvance() > Math.nextUp(available)) {
+                    while (fit > position && measuredAdvance(measurer, objects, position, fit) > Math.nextUp(available)) {
                         fit = boundaries.lower(fit);
                     }
                     while (fit < value.length()) {
                         int next = boundaries.higher(fit);
-                        if (measurer.getLayout(position, next).getAdvance() > Math.nextUp(available)) { break; }
+                        if (measuredAdvance(measurer, objects, position, next) > Math.nextUp(available)) { break; }
                         fit = next;
                     }
                     int limit = fit;
@@ -201,14 +222,9 @@ final class OpenTypeParagraphLayouter {
                         if (line.getAscent() + line.getDescent() > Math.nextUp(style.lineHeight())) {
                             throw failure(TextLayoutException.Code.LINE_HEIGHT_TOO_SMALL, prepared.source().get(position));
                         }
-                        advance = line.getAdvance();
-                        var expansion = style.alignment() == TextAlignment.JUSTIFY && consumed < value.length()
-                                ? TextJustification.of(value.substring(position, limit), line, available) : null;
-                        if (expansion != null) { advance += expansion.expansion(); }
                         var bidi = paragraphBidi.createLineBidi(position, limit);
                         nativeLine &= bidi.isLeftToRight();
                         List<Range> pieces = new ArrayList<>();
-                        Map<Integer, Boolean> directions = new HashMap<>();
                         for (int run = 0; run < bidi.getRunCount(); run++) {
                             int from = position + bidi.getRunStart(run);
                             int to = position + bidi.getRunLimit(run);
@@ -217,17 +233,23 @@ final class OpenTypeParagraphLayouter {
                                 int b = Math.min(to, range.end());
                                 if (a < b) {
                                     pieces.add(new Range(a, b, range.font(), range.style(), range.image(), range.field(), range.graphic()));
-                                    directions.put(a, (bidi.getRunLevel(run) & 1) != 0);
                                 }
                             }
                         }
                         pieces.sort(Comparator.comparingInt(Range::start));
+                        var lineObjects = objects.subMap(position, limit);
+                        advance = line.getAdvance() + lineObjects.values().stream().mapToDouble(object -> object.width).sum();
+                        var objectOffset = visualObjectOffsets(pieces, bidi, position, lineObjects);
+                        var expansion = style.alignment() == TextAlignment.JUSTIFY && consumed < value.length()
+                                ? TextJustification.of(value.substring(position, limit), advance, available, boundary ->
+                                        line.getCaretInfo(TextHitInfo.trailing(boundary - 1))[0] + objectOffset.applyAsDouble(boundary - 1)) : null;
+                        if (expansion != null) { advance += expansion.expansion(); }
                         for (int pieceIndex = 0; pieceIndex < pieces.size();) {
                             var piece = pieces.get(pieceIndex++);
                             int a = piece.start() - position;
                             int b = piece.end() - position;
                             if (piece.graphic() != null) {
-                                double x = line.getLogicalHighlightShape(a, b).getBounds2D().getMinX();
+                                double x = line.getLogicalHighlightShape(a, b).getBounds2D().getMinX() + objectOffset.applyAsDouble(a);
                                 if (expansion != null) { x += expansion.shift(x); }
                                 var graphicInk = piece.graphic().ink();
                                 var paths = new ArrayList<TextOutline.Segment>();
@@ -242,32 +264,33 @@ final class OpenTypeParagraphLayouter {
                                 continue;
                             }
                             if (piece.field() != null) {
-                                double x = line.getLogicalHighlightShape(a, b).getBounds2D().getMinX();
+                                double x = line.getLogicalHighlightShape(a, b).getBounds2D().getMinX() + objectOffset.applyAsDouble(a);
                                 if (expansion != null) { x += expansion.shift(x); }
                                 fieldBoxes.add(new FieldBox(prepared.source().get(piece.start()), piece.field(), Math.max(0, x), ink.size()));
                                 ink.add(new TextOutline("\ufffc", List.of(), piece.style().rgb()));
                                 continue;
                             }
                             if (piece.image() != null) {
-                                double x = line.getLogicalHighlightShape(a, b).getBounds2D().getMinX();
+                                double x = line.getLogicalHighlightShape(a, b).getBounds2D().getMinX() + objectOffset.applyAsDouble(a);
                                 if (expansion != null) { x += expansion.shift(x); }
                                 imageBoxes.add(new ImageBox(prepared.source().get(piece.start()), piece.image(), Math.max(0, x)));
                                 ink.add(new TextOutline("\ufffc", List.of(), piece.style().rgb()));
                                 continue;
                             }
+                            int level = bidi.getLevelAt(a);
                             int lastPiece = pieceIndex;
                             while (lastPiece < pieces.size()) {
                                 var next = pieces.get(lastPiece);
                                 var previous = pieces.get(lastPiece - 1);
                                 if (previous.end() != next.start() || next.font() != piece.font()
-                                        || !directions.get(next.start()).equals(directions.get(piece.start()))) { break; }
+                                        || bidi.getLevelAt(next.start() - position) != level) { break; }
                                 lastPiece++;
                             }
                             b = pieces.get(lastPiece - 1).end() - position;
                             var runPieces = pieces.subList(pieceIndex - 1, lastPiece);
-                            int flags = directions.get(piece.start()) ? Font.LAYOUT_RIGHT_TO_LEFT : Font.LAYOUT_LEFT_TO_RIGHT;
+                            int flags = (level & 1) != 0 ? Font.LAYOUT_RIGHT_TO_LEFT : Font.LAYOUT_LEFT_TO_RIGHT;
                             var vector = piece.font().layoutGlyphVector(FRC, chars, piece.start(), pieces.get(lastPiece - 1).end(), flags);
-                            double x = line.getLogicalHighlightShape(a, b).getBounds2D().getMinX();
+                            double x = line.getLogicalHighlightShape(a, b).getBounds2D().getMinX() + objectOffset.applyAsDouble(a);
                             if (nativeLine) {
                                 var mapped = directlyMappedRuns(source, prepared, runPieces, vector, x, expansion,
                                         fontFaces.get(piece.font()));
@@ -286,15 +309,25 @@ final class OpenTypeParagraphLayouter {
                             for (int index = 0; index < runPieces.size(); index++) {
                                 var styledPiece = runPieces.get(index);
                                 var paths = runInk.get(index);
-                                var bounds = line.getLogicalHighlightShape(styledPiece.start() - position, styledPiece.end() - position).getBounds2D();
-                                double decorationX = bounds.getMinX();
-                                double decorationWidth = bounds.getWidth();
-                                if (expansion != null) {
-                                    decorationWidth += expansion.shift(decorationX + decorationWidth) - expansion.shift(decorationX);
-                                    decorationX += expansion.shift(decorationX);
+                                var pieceStyle = styledPiece.style();
+                                if (pieceStyle.underline() || pieceStyle.strikeThrough()) {
+                                    int first = styledPiece.start() - position;
+                                    int last = styledPiece.end() - position - 1;
+                                    // A logical selection can include a neighboring BiDi run's caret.
+                                    // Decorate only the two visual edges belonging to this piece.
+                                    double from = line.getCaretInfo(TextHitInfo.leading(first))[0] + objectOffset.applyAsDouble(first);
+                                    double to = line.getCaretInfo(TextHitInfo.trailing(last))[0] + objectOffset.applyAsDouble(last);
+                                    if (expansion != null) { from += expansion.shift(from); to += expansion.shift(to); }
+                                    double left = Math.min(from, to);
+                                    double extent = Math.abs(to - from);
+                                    double thickness = Math.max(.3, pieceStyle.fontSize() / 18);
+                                    if (pieceStyle.underline()) {
+                                        paths.addAll(paths(new Rectangle2D.Double(left, pieceStyle.baselineShift() + pieceStyle.fontSize() * .1, extent, thickness)));
+                                    }
+                                    if (pieceStyle.strikeThrough()) {
+                                        paths.addAll(paths(new Rectangle2D.Double(left, pieceStyle.baselineShift() - pieceStyle.fontSize() * .3, extent, thickness)));
+                                    }
                                 }
-                                if (styledPiece.style().underline()) { paths.addAll(paths(new Rectangle2D.Double(decorationX, styledPiece.style().baselineShift() + styledPiece.style().fontSize() * .1, decorationWidth, Math.max(.3, styledPiece.style().fontSize() / 18)))); }
-                                if (styledPiece.style().strikeThrough()) { paths.addAll(paths(new Rectangle2D.Double(decorationX, styledPiece.style().baselineShift() - styledPiece.style().fontSize() * .3, decorationWidth, Math.max(.3, styledPiece.style().fontSize() / 18)))); }
                                 segments += paths.size();
                                 if (segments > 2_000_000) { throw failure(TextLayoutException.Code.BUDGET_EXCEEDED, prepared.source().get(styledPiece.start())); }
                                 ink.add(new TextOutline(source.substring(prepared.source().get(styledPiece.start()), prepared.source().get(styledPiece.end())), paths, styledPiece.style().rgb()));
@@ -303,7 +336,7 @@ final class OpenTypeParagraphLayouter {
                         }
                     }
                     double offset = indent + switch (style.alignment()) {
-                        case LEFT, JUSTIFY -> 0; case CENTER -> (available - advance) / 2; case RIGHT -> available - advance;
+                        case LEFT, JUSTIFY -> 0; case CENTER -> Math.max(0, available - advance) / 2; case RIGHT -> Math.max(0, available - advance);
                     };
                     lines.add(new TextLine(prepared.source().get(position), prepared.source().get(consumed), offset,
                             lines.size() * style.lineHeight() + ascent, advance, List.of(), ink, imageBoxes, fieldBoxes,
@@ -316,6 +349,29 @@ final class OpenTypeParagraphLayouter {
             start = end + (source.charAt(end) == '\r' && end + 1 < source.length() && source.charAt(end + 1) == '\n' ? 2 : 1);
         }
         return new ParagraphLayout(width, lines.size() * style.lineHeight(), lines, diagnostics);
+    }
+
+    private static double measuredAdvance(TextMeasurer measurer, NavigableMap<Integer, ObjectGraphic> objects, int start, int end) {
+        double text = measurer.getAdvanceBetween(start, end);
+        if (objects.isEmpty()) { return text; }
+        return text + objects.subMap(start, end).values().stream().mapToDouble(object -> object.width).sum();
+    }
+
+    /** For each logical piece, restore the widths of the inline objects to its visual left. */
+    private static IntToDoubleFunction visualObjectOffsets(List<Range> pieces, Bidi bidi, int start, Map<Integer, ObjectGraphic> objects) {
+        if (objects.isEmpty()) { return index -> 0; }
+        var visual = pieces.toArray(Range[]::new);
+        var levels = new byte[visual.length];
+        for (int i = 0; i < visual.length; i++) { levels[i] = (byte) bidi.getLevelAt(visual[i].start() - start); }
+        Bidi.reorderVisually(levels, 0, visual, 0, visual.length);
+        var offsets = new double[bidi.getLength()];
+        double width = 0;
+        for (var piece : visual) {
+            Arrays.fill(offsets, piece.start() - start, piece.end() - start, width);
+            var object = objects.get(piece.start());
+            if (object != null) { width += object.width; }
+        }
+        return index -> offsets[index];
     }
 
     /** Reuses the already shaped vector only when its visible glyphs have a one-to-one scalar mapping.

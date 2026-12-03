@@ -23,6 +23,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DocumentConversionTest {
     @TempDir Path directory;
     private static final ProcessingReport EMPTY = new ProcessingReport(ProcessingReport.Phase.ACTUAL, List.of());
+    private enum ExtensionFeature implements ProcessingFeature { STYLE }
+
+    @Test void typedAndTextualRulesSharePrecedenceAndDiagnostics() {
+        var warn = ProcessingPolicy.Action.WARN;
+        var degrade = ProcessingPolicy.Treatment.DEGRADE;
+        var policy = ProcessingPolicy.builder().feature(ExtensionFeature.STYLE, warn, degrade)
+                .operation("PREVIEW", ProcessingPolicy.Action.ERROR, ProcessingPolicy.Treatment.SKIP_REQUEST).build();
+        assertEquals(new ProcessingPolicy.Rule(warn, degrade), policy.resolve("TEXT", "STYLE", "IMPORT"));
+        assertEquals(ProcessingPolicy.Action.ERROR, policy.resolve("TEXT", ExtensionFeature.STYLE, "PREVIEW").action());
+        var configured = ProcessingPolicy.builder().feature("STYLE", warn, degrade).build();
+        assertEquals(new ProcessingPolicy.Rule(warn, degrade), configured.resolve("TEXT", ExtensionFeature.STYLE, "IMPORT"));
+        var issue = new ProcessingIssue("IMPORT", "TEXT", "MODEL", "STYLE", "IMPORT",
+                new ProcessingIssue.Location("", "BODY", "p", List.of(), -1, -1),
+                "style simplified", warn, degrade, List.of("STYLE_REMOVED"));
+        assertTrue(issue.isFeature(ExtensionFeature.STYLE));
+    }
     private static Document source() { return Document.builder().paragraph("p", "OLD").build(); }
     private static DocumentConversion.Target text() {
         return new DocumentConversion.Target("TEXT", (document, notes, policy, output) -> {

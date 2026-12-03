@@ -2,6 +2,7 @@
 package com.mirakyux.export4j.examples;
 
 import com.mirakyux.export4j.adapter.docx.DocxAdapter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.pdf.recovery.PdfRecoveryCodec;
 import com.mirakyux.export4j.adapter.template.XmlModelRecovery;
 import com.mirakyux.export4j.adapter.template.XmlTemplateBundle;
@@ -169,7 +170,7 @@ public final class SectionRecoveryExample {
         return ProcessingPolicy.builder().defaultRule(action, ProcessingPolicy.Treatment.DEGRADE)
                 .feature("METADATA", action, ProcessingPolicy.Treatment.DISCARD)
                 .feature("PAGE_NUMBERING", action, ProcessingPolicy.Treatment.DISCARD)
-                .feature("HTML_METADATA", action, ProcessingPolicy.Treatment.DISCARD)
+                .feature(ImportFeature.HTML_METADATA, action, ProcessingPolicy.Treatment.DISCARD)
                 .feature("PAGE_OVERLAYS", action, ProcessingPolicy.Treatment.DISCARD).build();
     }
     private static DocumentConversion.Target target(String format, DocumentEngine engine) {

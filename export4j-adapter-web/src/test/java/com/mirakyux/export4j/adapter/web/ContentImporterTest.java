@@ -9,6 +9,8 @@ import com.mirakyux.export4j.model.DocumentTemplate;
 import com.mirakyux.export4j.model.ExecutionContext;
 import com.mirakyux.export4j.model.ExecutionException;
 import com.mirakyux.export4j.model.ExecutionOptions;
+import com.mirakyux.export4j.model.ImageResource;
+import com.mirakyux.export4j.model.InlineImage;
 import com.mirakyux.export4j.model.InlineVector;
 import com.mirakyux.export4j.model.InlineStyle;
 import com.mirakyux.export4j.model.Heading;
@@ -22,7 +24,11 @@ import com.mirakyux.export4j.model.Table;
 import com.mirakyux.export4j.model.TableFormat;
 import com.mirakyux.export4j.model.VectorResource;
 import com.mirakyux.export4j.model.processing.ProcessingException;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy.Action;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy.Treatment;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -157,6 +163,178 @@ class ContentImporterTest {
         assertEquals("IMAGE_RESOURCE", error.issue().feature());
     }
 
+    @Test void mixedMarkdownPolicyReportsActualLossesAtOriginalSourceRanges() throws Exception {
+        String tag = "<figure><p data-note='hidden' style='letter-spacing:1px'>Visible</p></figure>";
+        String source = "😀 $x\\_y$ before\r\n\r\n" + tag;
+        var importer = ContentImporter.builder().defaults(ContentOptions.builder()
+                .format(ContentOptions.Format.MARKDOWN).rawHtml(true).build())
+                .processingPolicy(ProcessingPolicy.builder()
+                        .format("MARKDOWN", Action.IGNORE, Treatment.DEGRADE)
+                        .feature(ImportFeature.HTML_ELEMENT, Action.WARN, Treatment.DEGRADE).build()).build();
+        var result = importer.read(source).execute();
+        assertEquals("😀 $x\\_y$ before", first(result).text());
+        assertEquals("Visible", ((Paragraph) result.document().blocks().getLast()).text());
+        assertEquals(3, result.report().losses().size());
+        assertEquals(1, result.report().warnings().size());
+        var warning = result.report().warnings().getFirst();
+        assertEquals("MARKDOWN", warning.sourceFormat());
+        assertEquals("HTML_ELEMENT", warning.feature());
+        assertEquals(tag, source.substring(warning.location().startUtf16(), warning.location().endUtf16()));
+        assertEquals(List.of("ELEMENT_CONTAINER_FLATTENED"), warning.effects());
+        assertTrue(result.report().issues().stream().allMatch(issue -> issue.sourceFormat().equals("MARKDOWN")));
+    }
+
+    @Test void markdownQuoteAndRelativeLinkUseTheSamePolicyWithAndWithoutRawHtml() throws Exception {
+        String link = "[local](../guide)";
+        String quote = "> Quoted **body**";
+        for (boolean rawHtml : List.of(false, true)) {
+            var builder = ContentImporter.builder().defaults(ContentOptions.builder()
+                    .format(ContentOptions.Format.MARKDOWN).rawHtml(rawHtml).build());
+            var strict = builder.build();
+            assertEquals("BLOCK_QUOTE", assertThrows(ProcessingException.class, () -> strict.read(quote).execute()).issue().feature());
+            assertEquals("RELATIVE_LINK", assertThrows(ProcessingException.class, () -> strict.read(link).execute()).issue().feature());
+            for (var treatment : List.of(Treatment.DEGRADE, Treatment.DISCARD)) {
+                var importer = builder.processingPolicy(ProcessingPolicy.builder()
+                        .feature(ImportFeature.BLOCK_QUOTE, Action.WARN, Treatment.DEGRADE)
+                        .feature(ImportFeature.RELATIVE_LINK, Action.IGNORE, treatment).build()).build();
+                String source = "😀 " + link + " and [external](https://example.org/guide)\r\n\r\n" + quote;
+                var result = importer.read(source).execute();
+                assertEquals("😀 local and external", first(result).text());
+                assertEquals(List.of("https://example.org/guide"), first(result).inlines().stream()
+                        .map(run -> run.hyperlink()).filter(destination -> !destination.isEmpty()).toList());
+                var paragraph = (Paragraph) result.document().blocks().getLast();
+                assertEquals("Quoted body", paragraph.text());
+                assertEquals(18, paragraph.format().firstLineIndent());
+                assertEquals("bold", paragraph.inlines().getLast().style().fontRole());
+                assertEquals(1, result.report().warnings().size());
+                assertEquals(2, result.report().losses().size());
+                var linkIssue = result.report().issues().getFirst();
+                assertEquals("RELATIVE_LINK", linkIssue.feature());
+                assertEquals(treatment, linkIssue.treatment());
+                assertEquals(List.of("LINK_TARGET_REMOVED"), linkIssue.effects());
+                assertEquals(link, source.substring(linkIssue.location().startUtf16(), linkIssue.location().endUtf16()));
+                var quoteIssue = result.report().warnings().getFirst();
+                assertEquals("BLOCK_QUOTE", quoteIssue.feature());
+                assertEquals(List.of("QUOTE_CONTAINER_FLATTENED"), quoteIssue.effects());
+                assertEquals(quote, source.substring(quoteIssue.location().startUtf16(), quoteIssue.location().endUtf16()));
+                assertTrue(result.report().issues().stream().allMatch(issue -> issue.sourceFormat().equals("MARKDOWN")));
+            }
+        }
+    }
+
+    @Test void missingImageUsesSuppliedGeometryAndOriginalAltForEachInputPath() throws Exception {
+        var placeholder = placeholder();
+        String markdown = "![Loss &amp; alt](unregistered)";
+        String html = "<img src='unregistered' alt='Loss &amp; alt' width='32' height='12'>";
+        for (int path = 0; path < 3; path++) {
+            var format = path == 2 ? ContentOptions.Format.HTML : ContentOptions.Format.MARKDOWN;
+            String literal = path == 2 ? html : markdown;
+            String source = path == 2 ? "<p>😀 " + literal + "</p>" : "😀 " + literal;
+            var importer = ContentImporter.builder().missingImagePlaceholder(placeholder).defaults(ContentOptions.builder()
+                    .format(format).rawHtml(path == 1).build()).build();
+            var result = importer.read(source).execute();
+            var image = first(result).images().getFirst().image();
+            assertEquals(placeholder.toBuilder().altText("Loss & alt").build(), image);
+            var warning = result.report().warnings().getFirst();
+            assertEquals("IMAGE_RESOURCE", warning.feature());
+            assertEquals(List.of("IMAGE_REPLACED_WITH_PLACEHOLDER"), warning.effects());
+            assertEquals(literal, source.substring(warning.location().startUtf16(), warning.location().endUtf16()));
+        }
+    }
+
+    @Test void imagePolicyDoesNotBypassStrictRulesInvalidDestinationsOrRegisteredResources() throws Exception {
+        var builder = ContentImporter.builder().defaults(options(ContentOptions.Format.MARKDOWN));
+        String source = "![alt](missing)";
+        assertThrows(ProcessingException.class, () -> builder.build().read(source).execute());
+        var alt = builder.processingPolicy(ProcessingPolicy.builder().feature(ImportFeature.IMAGE_RESOURCE, Action.IGNORE, Treatment.DEGRADE).build())
+                .build().read(source).execute();
+        assertEquals("alt", first(alt).text());
+        assertEquals(List.of("IMAGE_REPLACED_WITH_ALT_TEXT"), alt.report().losses().getFirst().effects());
+        var placeholder = placeholder();
+        builder.missingImagePlaceholder(placeholder);
+        var drop = builder.processingPolicy(ProcessingPolicy.builder().feature(ImportFeature.IMAGE_RESOURCE, Action.IGNORE, Treatment.DISCARD).build())
+                .build().read("before " + source).execute();
+        assertTrue(first(drop).images().isEmpty());
+        assertEquals(List.of("IMAGE_REMOVED"), drop.report().losses().getFirst().effects());
+        assertTrue(drop.report().warnings().isEmpty());
+        var strict = builder.processingPolicy(ProcessingPolicy.builder().feature(ImportFeature.IMAGE_RESOURCE, Action.ERROR, Treatment.DEGRADE).build()).build();
+        assertThrows(ProcessingException.class, () -> strict.read(source).execute());
+        var allowed = builder.processingPolicy(ProcessingPolicy.STRICT).image("known", placeholder.toBuilder().width(9).build()).build();
+        var registered = allowed.read("![original](known)").execute();
+        assertEquals(9, first(registered).images().getFirst().image().width());
+        assertTrue(registered.report().issues().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> allowed.read("![alt](javascript:blocked)").execute());
+    }
+
+    @Test void issueBudgetIsCumulativeAndFailedParsesDoNotPublishPartialIssues() {
+        var importer = ContentImporter.builder()
+                .limits(new ImportLimits(1000, 1000, 1000, 64, 1000, 100, 1, 10_000))
+                .processingPolicy(ProcessingPolicy.builder().defaultRule(Action.WARN, Treatment.DEGRADE).build()).build();
+        try (var session = importer.openSession()) {
+            session.parse("ok", "<p data-note='safe'>text</p>", resolved(ContentOptions.Format.HTML), ROOM);
+            assertEquals(1, session.lastReport().issues().size());
+            assertThrows(IllegalArgumentException.class,
+                    () -> session.parse("over", "<p data-note='safe'>text</p>", resolved(ContentOptions.Format.HTML), ROOM));
+            assertEquals(1, session.report().issues().size());
+            assertTrue(session.lastReport().issues().isEmpty());
+        }
+    }
+
+    @Test void onlyKnownTextStructuresDegradeAndKeepSiblingBlocks() throws Exception {
+        var policy = ProcessingPolicy.builder().feature(ImportFeature.TABLE_STRUCTURE, Action.WARN, Treatment.DEGRADE)
+                .feature(ImportFeature.LIST_STRUCTURE, Action.IGNORE, Treatment.DEGRADE).build();
+        var importer = ContentImporter.builder().defaults(options(ContentOptions.Format.HTML)).processingPolicy(policy).build();
+        var result = importer.read("<p>First</p><table><tr><td>A</td><td>B</td></tr><tr><td>C</td></tr></table>"
+                + "<ul><li>outer<ul><li>inner</li></ul>tail</li></ul><p>Last</p>").execute();
+        assertEquals(List.of("First", "A B C", "outer inner tail", "Last"),
+                result.document().blocks().stream().map(block -> ((Paragraph) block).text()).toList());
+        assertEquals(List.of("TABLE_STRUCTURE", "LIST_STRUCTURE"),
+                result.report().issues().stream().map(issue -> issue.feature()).toList());
+        assertEquals(1, result.report().warnings().size());
+        assertThrows(IllegalArgumentException.class, () -> importer.read("<table><tr><td rowspan='0'>invalid</td></tr></table>").execute());
+        for (String source : List.of("<ul><p>invalid direct element</p></ul>",
+                "<ul>invalid text<li>valid item</li></ul>",
+                "<ul><li><ul>invalid nested text<li>valid</li></ul>tail</li></ul>")) {
+            var degraded = importer.read(source).execute();
+            assertEquals("LIST_STRUCTURE", degraded.report().losses().getFirst().feature());
+            assertTrue(degraded.report().warnings().isEmpty());
+        }
+        assertThrows(IllegalArgumentException.class, () -> importer.read("<p onclick='blocked()'>invalid</p>").execute());
+        var broadPolicy = ContentImporter.builder().defaults(options(ContentOptions.Format.HTML))
+                .processingPolicy(ProcessingPolicy.builder().defaultRule(Action.WARN, Treatment.DEGRADE).build()).build();
+        assertEquals("HTML_REPAIR", assertThrows(ProcessingException.class,
+                () -> broadPolicy.read("<p data-note=x data-note=y>invalid</p>").execute()).issue().feature());
+        var limited = ContentImporter.builder().defaults(options(ContentOptions.Format.HTML)).processingPolicy(policy)
+                .limits(new ImportLimits(1000, 1000, 1000, 64, 1000, 2, 100, 10_000)).build();
+        assertThrows(IllegalArgumentException.class,
+                () -> limited.read("<table><tr><td>A</td><td>B</td></tr><tr><td>C</td></tr></table>").execute());
+    }
+
+    @Test void unsupportedImageSizeDropsOnlyTheCssDeclaration() throws Exception {
+        var image = placeholder();
+        var builder = ContentImporter.builder().defaults(ContentOptions.builder().format(ContentOptions.Format.HTML).build())
+                .image("registered", image);
+        String html = "<p><img src='registered' alt='marker' style='width:0;height:4pt'></p>";
+        assertThrows(ProcessingException.class, () -> builder.build().read(html).execute());
+        var importer = builder.processingPolicy(ProcessingPolicy.builder()
+                .feature(ImportFeature.CSS_VALUE, Action.WARN, Treatment.DEGRADE).build()).build();
+        var result = importer.read(html).execute();
+        var retained = first(result).images().getFirst().image();
+        assertEquals(image.resource(), retained.resource());
+        assertEquals("marker", retained.altText());
+        assertEquals(8, retained.width());
+        assertEquals(4, retained.height());
+        assertEquals(List.of("CSS_DECLARATION_OR_RULE_REMOVED"), result.report().losses().getFirst().effects());
+        var derivedOverflow = importer.read(html.replace("width:0;height:4pt", "height:14400pt")).execute();
+        assertEquals(image.width(), first(derivedOverflow).images().getFirst().image().width());
+        assertEquals("CSS_VALUE", derivedOverflow.report().losses().getFirst().feature());
+    }
+
+    private static InlineImage placeholder() throws Exception {
+        var bytes = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG9sAAAAASUVORK5CYII=");
+        return new InlineImage(ImageResource.load(bytes), 16, 8, 1, "configured");
+    }
+
     @Test void markdownTableOffPreservesOriginalCrLfAndEscapedPipesAfterFormulaRewrite() throws Exception {
         String table = "| A |\r\n|---|\r\n| x\\|y |";
         var importer = ContentImporter.builder().defaults(ContentOptions.builder().format(ContentOptions.Format.MARKDOWN).tables(false).build()).build();
@@ -245,6 +423,17 @@ class ContentImporterTest {
     @Test void formulaScannerProtectsMarkdownCodeLinksImagesAndHtml() {
         var spans = FormulaSyntax.markdown("`$code$` [text $link$](https://example.org/) ![$alt$](image) <span title='$html$'>text</span>\n\n$x$", 10_000, 10, 100);
         assertEquals(List.of("x"), spans.stream().map(FormulaSyntax.Span::tex).toList());
+    }
+
+    @Test void adjacentInlineFormulasKeepSeparateSourceRangesAndBudgets() {
+        String source = "😀 $a$$2$$c$";
+        var expected = List.of(new FormulaSyntax.Span(3, 6, "a", false),
+                new FormulaSyntax.Span(6, 9, "2", false), new FormulaSyntax.Span(9, 12, "c", false));
+        assertEquals(expected, FormulaSyntax.text(source, 3, 1));
+        assertEquals(expected, FormulaSyntax.markdown(source, 12, 3, 1));
+        assertEquals(expected, FormulaSyntax.html(source, 3, 1, false));
+        assertThrows(FormulaSyntax.LimitExceededException.class, () -> FormulaSyntax.text(source, 2, 1));
+        assertTrue(FormulaSyntax.text("$x$$", 3, 1).isEmpty());
     }
 
     @Test void htmlFormulaParserIgnoresLinkAttributeAndCodeText() throws Exception {
@@ -462,6 +651,38 @@ class ContentImporterTest {
                 .formulaProcessor((tex, display, size, rgb, segments) -> { seen.add(tex); return new InlineVector(VECTOR, tex, rgb, ""); }).build();
         importer.read("<p>$x<y$ and $a&gt;b$ <a href='https://example.org/$attribute$'>$link$</a> <code>$code$</code></p>").execute();
         assertEquals(List.of("x<y", "a>b"), seen);
+    }
+
+    @Test void mixedMarkdownUsesHtmlEntityRulesInsideRawHtmlBlocks() throws Exception {
+        var seen = new ArrayList<String>();
+        var importer = ContentImporter.builder().defaults(ContentOptions.builder().format(ContentOptions.Format.MARKDOWN)
+                .rawHtml(true).formulas(true).build()).formulaProcessor((tex, display, size, rgb, segments) -> {
+                    seen.add(tex); return new InlineVector(VECTOR, tex, rgb, "");
+                }).build();
+        String source = "Markdown $a&amp;b$.\r\n\r\n<p>HTML $a&lt;b$ and $x&amp;lt;y$.</p>";
+        importer.read(source).execute();
+        assertEquals(List.of("a&amp;b", "a<b", "x&lt;y"), seen);
+        var literal = importer.read(source).options(ContentOptions.builder().formulas(false).build()).execute();
+        assertEquals(List.of("Markdown $a&amp;b$.", "HTML $a<b$ and $x&lt;y$."),
+                literal.document().paragraphs().stream().map(Paragraph::text).toList());
+    }
+
+    @Test void dollarAmountsCannotConsumeMarkupOrDelimitersInTheNextHtmlNode() throws Exception {
+        for (var format : List.of(ContentOptions.Format.HTML, ContentOptions.Format.MARKDOWN)) {
+            var importer = ContentImporter.builder().defaults(ContentOptions.builder().format(format)
+                    .rawHtml(true).formulas(true).build())
+                    .formulaProcessor((tex, display, size, rgb, segments) -> new InlineVector(VECTOR, tex, rgb, "")).build();
+            String source = "<p>Price $5</p><p>$x$</p><p>Paid $8<strong> each</strong> or $10</p>";
+            for (boolean formulas : List.of(true, false)) {
+                var result = importer.read(source).options(ContentOptions.builder().formulas(formulas).build()).execute();
+                var paragraphs = result.document().paragraphs();
+                assertEquals(List.of("Price $5", formulas ? "\uFFFC" : "$x$", "Paid $8 each or $10"),
+                        paragraphs.stream().map(Paragraph::text).toList());
+                if (formulas) { assertEquals("x", paragraphs.get(1).vectors().getFirst().vector().logicalText()); }
+                assertTrue(result.report().issues().isEmpty());
+            }
+            assertThrows(IllegalArgumentException.class, () -> importer.read("<p>$5<img src='pic' onload='bad()'>cost$</p>").execute());
+        }
     }
 
     @Test void headingAndBothListKindsKeepFormulaObjectsWithAndWithoutRawHtml() throws Exception {

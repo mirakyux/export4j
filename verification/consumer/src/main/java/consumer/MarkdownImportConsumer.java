@@ -4,6 +4,7 @@ package consumer;
 import com.mirakyux.export4j.adapter.docx.DocxAdapter;
 import com.mirakyux.export4j.adapter.web.ExportPolicy;
 import com.mirakyux.export4j.adapter.web.HtmlAdapter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.adapter.web.MarkdownAdapter;
 import com.mirakyux.export4j.adapter.web.MarkdownImporter;
 import com.mirakyux.export4j.adapter.web.UnsupportedAction;
@@ -20,10 +21,11 @@ final class MarkdownImportConsumer {
     private MarkdownImportConsumer() { }
     static void verify(DocumentEngine engine, Path output) throws IOException {
         String source = "# CALLER-IMPORT\n\nTARGET-OLD [LINK-ONLY](https://example.org/import)\n\n| A | B |\n|---|---|\n|CALLER-CELL|2|\n\n> CALLER-QUOTE\n";
-        var policy = ProcessingPolicy.builder().defaultRule(ProcessingPolicy.Action.IGNORE, ProcessingPolicy.Treatment.DEGRADE).build();
+        var policy = ProcessingPolicy.builder().feature(ImportFeature.BLOCK_QUOTE, ProcessingPolicy.Action.IGNORE, ProcessingPolicy.Treatment.DEGRADE).build();
         var prepared = MarkdownImporter.builder().policy(policy).build().read(source).prepare();
         var imported = prepared.execute();
-        if (imported.report().losses().size() != 1 || !imported.report().warnings().isEmpty()
+        if (imported.report().losses().size() != 1 || !imported.report().losses().getFirst().isFeature(ImportFeature.BLOCK_QUOTE)
+                || !imported.report().warnings().isEmpty()
                 || !prepared.preview().issues().equals(imported.report().issues())) {
             throw new IllegalStateException("isolated Markdown import reports differ");
         }

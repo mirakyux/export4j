@@ -13,7 +13,7 @@ Export4j 支持通过 Java 或模板编写文档，也提供已有文件的导�
 | 把业务对象绑定到 XML 模板 | [XML 模板](xml-template-api.md) → [DTO／record 绑定规则](xml-template-api.md#java-对象绑定) |
 | 先查看效果或编辑模板 | [示例索引](examples.md) → [本地设计器](designer.md) |
 
-RC4 提供统一入口和单格式接入。从 RC3 升级时，按迁移表更新所用依赖及 Java 导入。[RC4 说明](releases/0.1.0-rc.4.md#从-rc3-升级)
+从 Maven Central 安装 RC4。试用 RC5 的公式、导入策略或诊断改进时，请按候选说明构建本地制品。[RC4 升级指南](releases/0.1.0-rc.4.md#从-rc3-升级) · [RC5 候选说明](releases/0.1.0-rc.5.md)
 
 ## 按任务阅读
 

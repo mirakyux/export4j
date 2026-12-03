@@ -4,6 +4,7 @@ package com.mirakyux.export4j.math.docx.web;
 import com.mirakyux.export4j.adapter.docx.DocxAdapter;
 import com.mirakyux.export4j.adapter.docx.DocxMath;
 import com.mirakyux.export4j.adapter.docx.DocxMathDocument;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.math.api.MathException;
 import com.mirakyux.export4j.math.api.MathOptions;
 import com.mirakyux.export4j.model.ContentOptions;
@@ -13,6 +14,8 @@ import com.mirakyux.export4j.model.ExecutionException;
 import com.mirakyux.export4j.model.ExecutionOptions;
 import com.mirakyux.export4j.model.Paragraph;
 import com.mirakyux.export4j.model.Table;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy;
+import com.mirakyux.export4j.model.processing.ProcessingReport;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.zip.ZipInputStream;
@@ -79,9 +82,22 @@ class DocxMathContentTest {
         assertEquals(0x2457a4, run.rgb());
     }
 
+    @Test void nativeResultKeepsAnIgnoredImportLossAndTheEditableEquation() throws Exception {
+        var policy = ProcessingPolicy.builder()
+                .feature(ImportFeature.CSS_PROPERTY, ProcessingPolicy.Action.IGNORE, ProcessingPolicy.Treatment.DEGRADE)
+                .build();
+        var result = DocxMathContent.readResult("<p style=\"cursor:pointer\">$x^2$</p>",
+                ContentOptions.Format.HTML, MathOptions.DEFAULT, importer -> importer.processingPolicy(policy));
+        assertEquals(1, result.document().equations().size());
+        assertEquals(ProcessingReport.Phase.ACTUAL, result.report().phase());
+        assertTrue(result.report().warnings().isEmpty());
+        assertEquals(1, result.report().losses().size());
+        assertEquals("CSS_PROPERTY", result.report().losses().getFirst().feature());
+    }
+
     @Test void rejectsUnsupportedMathBudgetViolationsAndCancellation() {
         var unsupported = assertThrows(MathException.class,
-                () -> DocxMathContent.read("A $\\overline{x}$.", ContentOptions.Format.MARKDOWN));
+                () -> DocxMathContent.read("A $\\dfrac{x}{y}$.", ContentOptions.Format.MARKDOWN));
         assertEquals(MathException.Reason.UNSUPPORTED_SYNTAX, unsupported.reason());
 
         var limit = assertThrows(MathException.class, () -> DocxMathContent.read("A $x$ and $y$.",

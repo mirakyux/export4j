@@ -3,6 +3,7 @@ package com.mirakyux.export4j.font;
 
 import com.mirakyux.export4j.Export4j;
 import com.mirakyux.export4j.FontFamily;
+import com.mirakyux.export4j.math.MathContent;
 import com.mirakyux.export4j.model.ExecutionException;
 import com.mirakyux.export4j.model.ExecutionOptions;
 import java.io.ByteArrayOutputStream;
@@ -70,7 +71,8 @@ class FontWaitExecutionTest {
                         Thread.currentThread().interrupt(); throw new IOException("controlled owner interrupted", failure);
                     }
                     return parsed;
-                }); var exporter = Export4j.builder(FontFamily.of("Liberation Sans", source)).fontCache(cache).build()) {
+                }); var exporter = Export4j.builder(FontFamily.of("Liberation Sans", source)).fontCache(cache)
+                        .docxFormulaLayout(MathContent.DocxFormulaLayout.PREFLIGHT_WIDTH).build()) {
             var owner = workers.submit(() -> cache.load(font));
             assertTrue(entered.await(5, TimeUnit.SECONDS));
             var waiting = workers.submit(() -> {
@@ -107,7 +109,7 @@ class FontWaitExecutionTest {
     }
 
     private static Export4j.Request waitingRequest(Export4j exporter, boolean pdf) {
-        // Literal formula text is the DOCX path that reads physical fonts.
+        // Width preflight requests physical outlines for literal formula text.
         return pdf ? exporter.text("Controlled cache wait") : exporter.markdown("$x+\\text{cache}$");
     }
 

@@ -82,6 +82,24 @@ class XmlTemplateBundleTest {
         }
     }
 
+    @Test void selectedFontsExposeIndependentReadOnlyViewsAcrossDraftEdits() throws IOException {
+        var builder = XmlTemplateBundle.builder(SOURCE)
+                .font("Regular.ttf", new byte[]{1, 2, 3}).font("Bold.ttf", new byte[]{4, 5});
+        var bundle = builder.build();
+        builder.font("Regular.ttf", new byte[]{9});
+        var font = bundle.fontResources().get("Regular.ttf");
+        assertEquals(3, font.byteSize());
+        assertEquals(1, font.readOnlyBuffer().get());
+        assertEquals(0, font.readOnlyBuffer().position());
+        assertThrows(java.nio.ReadOnlyBufferException.class, () -> font.readOnlyBuffer().put(0, (byte) 9));
+        font.bytes()[0] = 9;
+        assertArrayEquals(new byte[]{1, 2, 3}, font.bytes());
+        var edited = bundle.toBuilder().remove("fonts/Bold.ttf").build();
+        assertEquals(1, edited.fontResources().size());
+        assertEquals(2, bundle.fontResources().get("Bold.ttf").byteSize());
+        assertThrows(UnsupportedOperationException.class, () -> bundle.fontResources().clear());
+    }
+
     @Test void savingDraftDoesNotCompileButExistingCompilerAndBinderKeepTheirDiagnostics() throws IOException {
         var draft = XmlTemplateBundle.builder("<unfinished").build();
         assertThrows(TemplateException.class, XmlTemplateBundle.read(draft.encode())::compile);

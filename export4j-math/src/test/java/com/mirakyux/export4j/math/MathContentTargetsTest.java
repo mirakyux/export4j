@@ -34,7 +34,7 @@ class MathContentTargetsTest {
 
     @Test void visualOnlyDoesNotRequireAnOmmlRepresentation() throws Exception {
         var math = MathContent.builder().build();
-        for (String tex : List.of("\\bar{x}", "\\overline{x}")) {
+        for (String tex : List.of("\\dfrac{x}{y}", "\\tfrac{x}{y}")) {
             var visual = math.readVisual("Before $" + tex + "$ after.");
             assertEquals(List.of(new MathContent.Formula(0, tex, false)), visual.formulas());
             assertTrue(visual.degradations().isEmpty());

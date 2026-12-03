@@ -40,7 +40,6 @@ import org.apache.pdfbox.pdmodel.encryption.SecurityHandler;
 import org.apache.pdfbox.pdmodel.encryption.StandardSecurityHandler;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.pdfbox.pdmodel.graphics.form.PDTransparencyGroup;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 
 /** Offline PDF inspection, heuristic text extraction and static physical page composition.
@@ -280,15 +279,13 @@ public final class PdfAdapter {
                 var pages = new ArrayList<Page>();
                 var diagnostics = new ArrayList<Diagnostic>();
                 var textBudget = new TextBudget(budget);
-                for (int index = 0; index < document.getNumberOfPages(); index++) {
+                int pageCount = document.getNumberOfPages();
+                for (var page : document.getPages()) {
+                    int index = pages.size();
                     budget.pageIndex = index;
-                    ExecutionContext.progress("PDF_EXTRACT", "", index, index, document.getNumberOfPages());
-                    var page = document.getPage(index);
-                    geometry(page, budget);
+                    ExecutionContext.progress("PDF_EXTRACT", "", index, index, pageCount);
                     var writer = new TextWriter(textBudget);
-                    var stripper = new Stripper(textBudget, diagnostics);
-                    stripper.setStartPage(index + 1);
-                    stripper.setEndPage(index + 1);
+                    var stripper = new Stripper(page, textBudget, diagnostics);
                     stripper.setLineSeparator("\n");
                     stripper.setShouldSeparateByBeads(false);
                     stripper.setSortByPosition(false);
@@ -296,8 +293,7 @@ public final class PdfAdapter {
                     catch (IOException | UncheckedIOException exception) { throw normalized(exception, budget); }
                     pages.add(new Page(index, box(page.getMediaBox()), box(page.getCropBox()), page.getRotation(), page.getUserUnit(), writer.text()));
                 }
-                ExecutionContext.progress("PDF_EXTRACT", "", document.getNumberOfPages() - 1,
-                        document.getNumberOfPages(), document.getNumberOfPages());
+                ExecutionContext.progress("PDF_EXTRACT", "", pageCount - 1, pageCount, pageCount);
                 return new ReadResult(pages, document.isEncrypted(), diagnostics);
             }
         });
@@ -516,9 +512,11 @@ public final class PdfAdapter {
                 throw budget.failure(PdfOperationException.Code.UNSUPPORTED_FEATURE);
             }
             budget.inspect(document);
-            for (int index = 0; index < document.getNumberOfPages(); index++) {
-                budget.pageIndex = index;
-                geometry(document.getPage(index), budget);
+            int index = 0;
+            for (var page : document.getPages()) {
+                ExecutionContext.checkpoint();
+                budget.pageIndex = index++;
+                geometry(page, budget);
             }
             budget.pageIndex = -1;
             return document;
@@ -659,7 +657,7 @@ public final class PdfAdapter {
         @Override public void close() { }
     }
 
-    private static final class Stripper extends PDFTextStripper {
+    private static final class Stripper extends PdfPageTextStripper {
         private final TextBudget budget;
         private final List<Diagnostic> diagnostics;
         private final Set<COSBase> forms = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -667,7 +665,9 @@ public final class PdfAdapter {
         private boolean visible = true;
         private int graphicsDepth;
         private boolean actualText;
-        Stripper(TextBudget budget, List<Diagnostic> diagnostics) { this.budget = budget; this.diagnostics = diagnostics; }
+        Stripper(PDPage page, TextBudget budget, List<Diagnostic> diagnostics) {
+            super(page); this.budget = budget; this.diagnostics = diagnostics;
+        }
         @Override protected void processTextPosition(TextPosition position) {
             try { budget.glyphs(position.getUnicode() == null ? 0 : position.getUnicode().length()); }
             catch (IOException exception) { throw new UncheckedIOException(exception); }

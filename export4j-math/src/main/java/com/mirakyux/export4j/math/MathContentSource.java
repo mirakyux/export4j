@@ -76,10 +76,16 @@ public final class MathContentSource implements SourceContentParser, AutoCloseab
         return source(namespace, source, ContentOptions.builder().build());
     }
 
-    /** Opens a task-confined lease over the same cumulative parser. Closing it only closes the lease. */
+    /** Opens a task-confined lease over the same parser, budgets and reports. Closing it only closes the lease. */
     @Override public Session openSession() {
         ensureOpen();
         return new Lease();
+    }
+
+    /** Returns source-import issues from all completed parses in this compilation so far. */
+    public ProcessingReport report() {
+        ensureOpen();
+        return session.report();
     }
 
     /** Mutable task-confined request; options inherit independently from the compiler snapshot. */
@@ -104,7 +110,7 @@ public final class MathContentSource implements SourceContentParser, AutoCloseab
             return this;
         }
 
-        /** Parses synchronously once and returns a final semantic document with an actual strict report. */
+        /** Parses synchronously once and returns a semantic document and this request's actual issues. */
         public ImportResult execute() throws IOException {
             ensureOpen();
             if (executed) { throw new IllegalStateException("content request was already executed"); }
@@ -116,8 +122,7 @@ public final class MathContentSource implements SourceContentParser, AutoCloseab
                 var remaining = new Remaining(limits.maxNodes(), limits.maxNodes(), limits.maxTableSlots(),
                         limits.maxTextUtf16(), limits.maxDepth());
                 var blocks = session.parse(namespace, source, resolved, remaining);
-                return new ImportResult(new Document(metadata, pageSettings, blocks),
-                        new ProcessingReport(ProcessingReport.Phase.ACTUAL, List.of()));
+                return new ImportResult(new Document(metadata, pageSettings, blocks), session.lastReport());
             });
         }
     }
@@ -126,12 +131,26 @@ public final class MathContentSource implements SourceContentParser, AutoCloseab
         private boolean closed;
 
         @Override public List<Block> parse(String namespace, String source, ContentOptions.Resolved options, Remaining remaining) {
-            ensureOpen();
-            if (closed) { throw new IllegalStateException("content parser lease is closed"); }
+            ensureLeaseOpen();
             String name = namespace(namespace);
             Objects.requireNonNull(source, "source"); Objects.requireNonNull(options, "options"); Objects.requireNonNull(remaining, "remaining");
             reserve(name);
             return session.parse(name, source, options, remaining);
+        }
+
+        @Override public ProcessingReport report() {
+            ensureLeaseOpen();
+            return session.report();
+        }
+
+        @Override public ProcessingReport lastReport() {
+            ensureLeaseOpen();
+            return session.lastReport();
+        }
+
+        private void ensureLeaseOpen() {
+            ensureOpen();
+            if (closed) { throw new IllegalStateException("content parser lease is closed"); }
         }
 
         @Override public void close() {

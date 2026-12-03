@@ -1,6 +1,23 @@
 # Optional mathematics API
 
-`export4j-math` provides bounded TeX conversion and opt-in Markdown mathematics. Callers can use the library instead of maintaining delimiter regexes, Java2D outline capture or TeX-to-OMML conversion. Core models, ordinary Markdown import and backends do not depend on this optional module. The math modules are available from `0.1.0-rc.4`. For one compilation producing PDF and native Word equations, mixed HTML tables and per-target fallbacks, use [MathContent](rich-content-api.md).
+`export4j-math` provides bounded TeX conversion and opt-in Markdown mathematics. The math modules are available from `0.1.0-rc.4`. The expanded formula support described below is available in the local RC5 candidate. [RC4 release notes](releases/0.1.0-rc.4.md)
+
+## Export Markdown to PDF and Word
+
+Use `com.mirakyux.export4j:export4j-starter` to recognize formulas in Markdown. This example works with released RC4 and the RC5 candidate. PDF contains vector formulas, and DOCX contains native editable equations.
+
+```java
+import com.mirakyux.export4j.Export4j;
+import java.nio.file.Path;
+
+try (var export = Export4j.builder().build()) {
+    var document = export.markdown("The result is $x=\\frac{a+b}{c}$.");
+    document.pdf(Path.of("report.pdf"));
+    document.docx(Path.of("report.docx"));
+}
+```
+
+The PDF uses installed fonts for body text. For fixed fonts, mixed HTML tables or per-target fallbacks, see the [Starter guide](easy-export-api.md) and [MathContent](rich-content-api.md).
 
 ## Direct conversion
 
@@ -70,13 +87,27 @@ var wordInput = math.docx("The result is $x^2$.");
 
 Each call uses a fresh importer builder and invokes the callback synchronously. Results include the document, ordinary Markdown `importReport`, formula `degradations`, and source `formulas`. Process both diagnostic channels.
 
-Single-dollar delimiters stay on one line, require non-space inner boundaries and cannot close immediately before a digit. Double-dollar blocks must stand on their own lines and may contain multiline TeX. Code, whole links/images, reference definitions, raw HTML tags and HTML blocks are excluded. Backslash parity is respected. This convention reduces currency ambiguity; unmatched delimiters stay ordinary Markdown. It is neither inference nor OCR.
+Single-dollar delimiters stay on one line, require non-space inner boundaries and cannot close immediately before a digit. Adjacent formulas such as `$a$$b$` have separate source ranges. Double-dollar blocks must stand on their own lines and may contain multiline TeX. Code, whole links/images, reference definitions, raw HTML tags and HTML blocks are excluded. Backslash parity is respected. This convention reduces currency ambiguity; unmatched delimiters stay ordinary Markdown. It is neither inference nor OCR.
 
 `scan(source)` returns delimiter-inclusive, original UTF-16 half-open ranges. Each imported occurrence occupies one U+FFFC slot. Repeated TeX binds independently in headings, ordered/unordered items, body paragraphs and cells. Mixed images/vectors remain intact; native header equations use actual physical cell anchors. Unsupported source structures still fail explicitly.
 
 ## Supported subset and limits
 
-Vector conversion accepts a fixed TeX subset: common Greek/operator commands, braced fractions/roots, scripts, explicit ASCII math styles, bounded large operators/delimiters, `\bar`/`\overline`, and rectangular matrix/pmatrix/bmatrix/cases environments (64 cells maximum). Native conversion supports semantic fractions, indexed roots, scripts, explicit text/styles and common symbols/Unicode. It rejects matrices, large-operator argument inference, stretchy delimiters, bars, primes and forced size modes. The two subsets are intentionally distinct. Neither accepts macros, external resources or arbitrary font/size commands. There is no general LaTeX runtime, bidirectional TeX/OMML, MathML or OCR support.
+This table applies to the RC5 candidate. Empty-base scripts include `^{14}`, `_2` and combined subscript/superscript forms. PDF renders the original TeX. DOCX writes editable OMML with an empty base.
+
+| Syntax | Vector output | Native Word output |
+| --- | --- | --- |
+| Symbols and Greek letters | Built-in argument-free symbol commands and their single-symbol Unicode mappings. For example, `357.69±44.51^{1)}` produces the same outlines as the `\pm` spelling and retains the original reading text | W3C single-character symbol mappings and valid Unicode. Both spellings of the plus-minus sign produce editable math text |
+| Fractions, indexed roots and scripts | `\frac`, `\dfrac`, `\tfrac` and `\sqrt` with braced arguments, plus scripts | `\frac`, `\sqrt` and scripts. Forced-size `\dfrac` and `\tfrac` remain unsupported |
+| `\text` and `\textrm` | Bundled fonts cover the supported ASCII subset. `MathTextFonts` can supply supported Unicode text | Supported |
+| `\mathrm`, `\mathit` and `\mathbf` | Bounded math styles | Supported, with `\textbf` and `\textit` also available |
+| Accents such as `\hat`, `\bar`, `\vec` and `\dot`, plus `\overline` and `\underline` | Vector marks, including `\widehat` and `\widetilde` | Native `m:acc` accents and `m:bar` bars |
+| Functions and limits such as `\sin`, `\arctan`, `\lg`, `\det`, `\Pr` and `\limsup` | Built-in functions and limits | Native functions when an operand is present. Formula mode and supported directives select limit placement |
+| `\sum`, `\prod`, `\int`, `\iint` and `\oint` | Operators with limits | Native `m:nary` with one following math term and its scripts as the operand |
+| `\left` and `\right`, `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix` and `cases` | Paired delimiters and rectangular matrices. At most 64 cells per expression, with two columns for `cases` | Native `m:d` and `m:m` with the same shape and cell limits |
+| User-defined macros, external resources, arbitrary font or size commands | Rejected | Rejected |
+
+Word functions and large operators consume one following math term. Braces, matched parentheses or brackets, and `\left` with `\right` can group an entire operand. Use `\sin{xy}` or `\sum_{i=1}^n{a_i b_i}` to bind a compound operand. Later terms stay in order outside the operand. Source size, nesting depth, commands and matrix cells remain bounded for each formula.
 
 Supply explicit physical fonts for Unicode text in `\text`/`\textrm`:
 
@@ -98,7 +129,7 @@ Strict failure is the default. `MarkdownMath.builder().fallback(MarkdownMath.Fal
 
 ## Resources and distribution
 
-Vector preparation serializes library calls and retains only five explicit Computer Modern fonts, with no formula/document cache or implicit system fonts. Other code sharing JLaTeXMath in the same JVM must not mutate its global commands, fonts, DPI, size or scaling. Known overrides are rejected; the library cannot isolate arbitrary external concurrent mutation.
+Vector preparation serializes library calls and caches the mathematical fonts shipped with the pinned JLaTeXMath version. Code sharing JLaTeXMath in the same JVM must keep the upstream global command, font, DPI, size and scaling settings at their defaults. Known overrides cause conversion to fail.
 
 `MathTextFonts.of` privately snapshots encoded font bytes for the lifetime of that configuration and any compiler retaining it. Construction validates without shared font-cache retention; each conversion requiring text outlines parses physical fonts locally, without system registration or a cross-document parsed-font cache. Release the configuration and compiler references to release the byte snapshots; this is not an expiring cache.
 

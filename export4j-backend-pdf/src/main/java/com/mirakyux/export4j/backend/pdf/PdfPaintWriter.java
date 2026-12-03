@@ -45,15 +45,15 @@ import org.apache.pdfbox.util.Matrix;
 /** PDF-native print colors, functional gradients, patterns and isolated transparency groups. */
 final class PdfPaintWriter {
     private PdfPaintWriter() { }
-    static Paint prepare(Paint paint, PdfArchival.Profile archival, com.mirakyux.export4j.model.processing.ProcessingPolicy policy,
+    static Paint prepare(Paint paint, PdfArchival.Profile archival, String targetFormat, com.mirakyux.export4j.model.processing.ProcessingPolicy policy,
             List<com.mirakyux.export4j.model.processing.ProcessingIssue> issues) {
         var colors = GraphicsResources.colors(paint);
         boolean mixed = !(paint instanceof Paint.Solid) && !colors.isEmpty() && colors.stream().anyMatch(color -> !compatible(colors.getFirst(), color));
         boolean archivalConversion = archival != null && colors.stream().anyMatch(color -> archiveColor(color, archival));
         if (!mixed && !archivalConversion) { return paint; }
         String feature = mixed ? "gradient-color-space" : "archival-color-space";
-        var rule = policy.resolve("PDF", feature, "graphics-color");
-        var issue = new com.mirakyux.export4j.model.processing.ProcessingIssue("GRAPHICS", "DISPLAY", "PDF", feature, "graphics-color",
+        var rule = policy.resolve(targetFormat, feature, "graphics-color");
+        var issue = new com.mirakyux.export4j.model.processing.ProcessingIssue("GRAPHICS", "DISPLAY", targetFormat, feature, "graphics-color",
                 new com.mirakyux.export4j.model.processing.ProcessingIssue.Location("", "", "", List.of(), -1, -1),
                 mixed ? "gradient stops use different color spaces" : "color space conflicts with the configured archival output intent",
                 rule.action(), rule.treatment(), List.of("paint is converted to explicit RGB appearance; original print-space interpolation is lost"));

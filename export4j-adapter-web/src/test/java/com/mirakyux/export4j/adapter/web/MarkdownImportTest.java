@@ -170,11 +170,13 @@ class MarkdownImportTest {
         server.start();
         try {
             String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/image.png";
-            var resource = image(); var importer = MarkdownImporter.builder().image(url, resource).build();
+            var resource = image().toBuilder().rotation(-45).baselineShift(1).build();
+            var importer = MarkdownImporter.builder().image(url, resource).build();
             var result = importer.read("[![ALT](" + url + ")](https://example.org/keep)").execute();
             var paragraph = (Paragraph) result.document().blocks().getFirst(); var actual = paragraph.images().getFirst().image();
             assertArrayEquals(resource.resource().bytes(), actual.resource().bytes());
             assertEquals(12, actual.width()); assertEquals("ALT", actual.altText());
+            assertEquals(-45, actual.rotation()); assertEquals(1, actual.baselineShift());
             assertEquals("https://example.org/keep", actual.hyperlink()); assertEquals(0, requests.get());
         } finally { server.stop(0); }
     }

@@ -108,8 +108,9 @@ public final class PdfObjects {
         }
         var annotations = new ArrayList<Annotation>(); Set<COSDictionary> seenWidgets = Collections.newSetFromMap(new IdentityHashMap<>());
         Set<COSDictionary> seenAnnotations = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (int pageIndex = 0; pageIndex < document.getNumberOfPages(); pageIndex++) {
-            var page = document.getPage(pageIndex);
+        var pages = document.getPages().iterator();
+        for (int pageIndex = 0; pages.hasNext(); pageIndex++) {
+            var page = pages.next();
             if (page.getCOSObject().containsKey(COSName.ANNOTS) && !(page.getCOSObject().getDictionaryObject(COSName.ANNOTS) instanceof COSArray)) { throw invalid(); }
             var values = page.getAnnotations();
             for (int index = 0; index < values.size(); index++) {

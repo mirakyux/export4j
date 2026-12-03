@@ -5,6 +5,7 @@ import com.mirakyux.export4j.adapter.docx.DocxFontFamilies;
 import com.mirakyux.export4j.adapter.template.XmlTemplate;
 import com.mirakyux.export4j.adapter.web.ImportLimits;
 import com.mirakyux.export4j.backend.pdf.PdfBackend;
+import com.mirakyux.export4j.components.ContextualDiagnostic;
 import com.mirakyux.export4j.font.FontFaceCache;
 import com.mirakyux.export4j.layout.core.ComponentLimits;
 import com.mirakyux.export4j.layout.core.DocumentLayoutLimits;
@@ -33,6 +34,8 @@ import com.mirakyux.export4j.model.Paragraph;
 import com.mirakyux.export4j.model.SemanticTree;
 import com.mirakyux.export4j.model.Table;
 import com.mirakyux.export4j.model.TextAppearance;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy;
+import com.mirakyux.export4j.model.processing.ProcessingReport;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -59,18 +62,32 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Calls may run concurrently if the supplied font sources and execution callbacks support it.
  */
 public final class Export4j implements AutoCloseable {
-    /** Actual representation changes for the selected output only; no document text is retained. */
-    public record Result(int formulas, List<MathContent.Degradation> degradations) {
+    /**
+     * Actual results for the selected output. The import report uses source UTF-16 ranges when
+     * available. PDF layout diagnostics use positions within the corresponding model text.
+     */
+    public record Result(int formulas, List<MathContent.Degradation> degradations,
+            ProcessingReport report, List<ContextualDiagnostic> layoutDiagnostics) {
         public Result {
             if (formulas < 0) { throw new IllegalArgumentException("negative formula count"); }
             degradations = List.copyOf(degradations);
+            if (Objects.requireNonNull(report, "report").phase() != ProcessingReport.Phase.ACTUAL) {
+                throw new IllegalArgumentException("export result requires an actual import report");
+            }
+            layoutDiagnostics = List.copyOf(layoutDiagnostics);
+        }
+
+        public Result(int formulas, List<MathContent.Degradation> degradations) {
+            this(formulas, degradations, EMPTY_REPORT, List.of());
         }
     }
 
+    private static final ProcessingReport EMPTY_REPORT = new ProcessingReport(ProcessingReport.Phase.ACTUAL, List.of());
     private final FontFamily latin;
     private final FontFamily eastAsia;
     private final FontFamily complexScript;
     private final List<FontFamily> fallbackFonts;
+    private final int missingGlyphPlaceholder;
     private final SystemFonts systemFonts;
     private final Map<String, FontFamily> namedRoles;
     private final PdfBackend pdfBackend;
@@ -79,7 +96,10 @@ public final class Export4j implements AutoCloseable {
     private final PageSettings pageSettings;
     private final ExecutionOptions execution;
     private final ImportLimits importLimits;
+    private final ProcessingPolicy processingPolicy;
+    private final InlineImage missingImagePlaceholder;
     private final MathOptions mathOptions;
+    private final MathContent.DocxFormulaLayout docxLayout;
     private final int maxFormulas;
     private final List<MathContent.Fallback> fallbacks;
     private final Map<String, InlineImage> images;
@@ -94,6 +114,7 @@ public final class Export4j implements AutoCloseable {
         latin = b.latin; eastAsia = b.eastAsia; complexScript = b.complexScript;
         systemFonts = b.systemFonts;
         fallbackFonts = List.copyOf(b.fallbackFonts);
+        missingGlyphPlaceholder = b.missingGlyphPlaceholder;
         namedRoles = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(b.fontRoles));
         var declaredFamilies = new ArrayList<FontFamily>();
         addFamily(declaredFamilies, latin);
@@ -115,7 +136,10 @@ public final class Export4j implements AutoCloseable {
         theme = b.theme;
         defaultDeclarations = ContentOptions.builder().formulas(true).build().overlay(b.defaults);
         pageSettings = b.pageSettings; execution = b.execution; importLimits = b.importLimits;
+        processingPolicy = b.processingPolicy;
+        missingImagePlaceholder = b.missingImagePlaceholder;
         mathOptions = b.mathOptions; maxFormulas = b.maxFormulas; fallbacks = List.copyOf(b.fallbacks);
+        docxLayout = b.docxLayout;
         if (new HashSet<>(fallbacks).size() != fallbacks.size()) { throw new IllegalArgumentException("duplicate formula fallback"); }
         images = Map.copyOf(b.images); fragments = Map.copyOf(b.fragments);
         layoutLimits = b.layoutLimits; componentLimits = b.componentLimits;
@@ -250,6 +274,7 @@ public final class Export4j implements AutoCloseable {
         private FontFamily eastAsia;
         private FontFamily complexScript;
         private final List<FontFamily> fallbackFonts = new ArrayList<>();
+        private int missingGlyphPlaceholder;
         private final Map<String, FontFamily> fontRoles = new LinkedHashMap<>();
         private PdfBackend pdfBackend = new PdfBackend();
         private DocumentTheme theme = DocumentTheme.builder().build();
@@ -257,7 +282,10 @@ public final class Export4j implements AutoCloseable {
         private PageSettings pageSettings = PageSettings.A4;
         private ExecutionOptions execution = ExecutionOptions.DEFAULT;
         private ImportLimits importLimits = ImportLimits.DEFAULT;
+        private ProcessingPolicy processingPolicy = ProcessingPolicy.STRICT;
+        private InlineImage missingImagePlaceholder;
         private MathOptions mathOptions = MathOptions.DEFAULT;
+        private MathContent.DocxFormulaLayout docxLayout = MathContent.DocxFormulaLayout.WORD_NATIVE;
         private int maxFormulas = 1_000;
         private List<MathContent.Fallback> fallbacks = List.of();
         private final Map<String, InlineImage> images = new LinkedHashMap<>();
@@ -271,6 +299,20 @@ public final class Export4j implements AutoCloseable {
         public Builder eastAsia(FontFamily value) { eastAsia = Objects.requireNonNull(value, "eastAsia"); return this; }
         public Builder complexScript(FontFamily value) { complexScript = Objects.requireNonNull(value, "complexScript"); return this; }
         public Builder fallbackFont(FontFamily value) { fallbackFonts.add(Objects.requireNonNull(value, "family")); return this; }
+        /** Replaces a missing PDF text glyph with the specified Unicode code point after all fonts
+         * for its role are tried. At least one font in that role must cover the replacement.
+         * By default missing glyphs fail. Invalid text and formula processing follow their own rules.
+         * @throws IllegalArgumentException if the code point is invalid, whitespace or a control
+         */
+        public Builder missingGlyphPlaceholder(int codePoint) {
+            if (!Character.isValidCodePoint(codePoint)
+                    || codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE
+                    || Character.isISOControl(codePoint) || Character.isWhitespace(codePoint)) {
+                throw new IllegalArgumentException("invalid missing glyph placeholder");
+            }
+            missingGlyphPlaceholder = codePoint;
+            return this;
+        }
         /** Registers a stable business role and its explicitly declared physical variants. Variant
          * names append _bold, _italic and _boldItalic. Missing variants remain unavailable. These
          * families do not silently join the default missing-glyph fallback stack. Reserved/default,
@@ -294,7 +336,27 @@ public final class Export4j implements AutoCloseable {
         public Builder pageSettings(PageSettings value) { pageSettings = Objects.requireNonNull(value, "pageSettings"); return this; }
         public Builder execution(ExecutionOptions value) { execution = Objects.requireNonNull(value, "execution"); return this; }
         public Builder importLimits(ImportLimits value) { importLimits = Objects.requireNonNull(value, "importLimits"); return this; }
+        /** Selects how supported source-import losses are handled. Unspecified features are strict
+         * under the default policy. Encoding errors, invalid input and execution limits still fail.
+         */
+        public Builder processingPolicy(ProcessingPolicy value) {
+            processingPolicy = Objects.requireNonNull(value, "processingPolicy");
+            return this;
+        }
+        /** Supplies an immutable replacement for missing registered images in HTML and Markdown.
+         * The importer uses its dimensions and the source alternative text when specified.
+         */
+        public Builder missingImagePlaceholder(InlineImage value) {
+            missingImagePlaceholder = Objects.requireNonNull(value, "missingImagePlaceholder");
+            return this;
+        }
         public Builder mathOptions(MathOptions value) { mathOptions = Objects.requireNonNull(value, "mathOptions"); return this; }
+        /** Word lays out native equations by default. Select PREFLIGHT_WIDTH to require that each
+         * native equation also fits the available width using the visual renderer's outlines. */
+        public Builder docxFormulaLayout(MathContent.DocxFormulaLayout value) {
+            docxLayout = Objects.requireNonNull(value, "docxFormulaLayout");
+            return this;
+        }
         public Builder maxFormulas(int value) { if (value < 1) { throw new IllegalArgumentException("formula limit must be positive"); } maxFormulas = value; return this; }
         /** Empty by default: unsupported formulas fail; IMAGE or TEXT require explicit selection. */
         public Builder formulaFallbacks(List<MathContent.Fallback> value) { fallbacks = List.copyOf(value); return this; }
@@ -367,8 +429,11 @@ public final class Export4j implements AutoCloseable {
                         }
                         return formulaFonts[0];
                     }))
-                    .limits(importLimits).options(mathOptions)
-                    .maxFormulas(maxFormulas).fallbacks(fallbacks);
+                    .limits(importLimits).processingPolicy(processingPolicy).options(mathOptions)
+                    .maxFormulas(maxFormulas).fallbacks(fallbacks).docxFormulaLayout(docxLayout);
+            if (missingImagePlaceholder != null) {
+                content.missingImagePlaceholder(missingImagePlaceholder);
+            }
             resources.forEach(content::image);
             fonts.content(content);
             ExecutionContext.progress("CONTENT", "", -1, 0, 1);
@@ -378,9 +443,10 @@ public final class Export4j implements AutoCloseable {
                 if (pdf) {
                     var result = compiler.compileSectionedVisual(author);
                     var rendered = result.document();
-                    var engine = fonts.engine().layoutLimits(layoutLimits).componentLimits(componentLimits).notes(rendered.notes());
-                    engine.build().write(rendered.document(), pdfBackend, output);
-                    return completed(new Result(result.formulas().size(), result.degradations()));
+                    var engine = fonts.engine(missingGlyphPlaceholder).layoutLimits(layoutLimits).componentLimits(componentLimits).notes(rendered.notes());
+                    var layout = engine.build().write(rendered.document(), pdfBackend, output);
+                    return completed(new Result(result.formulas().size(), result.degradations(),
+                            result.report(), layout.contextualDiagnostics()));
                 }
                 return writeDocx(compiler.compileSectionedDocx(author), fonts, output);
             }
@@ -390,9 +456,10 @@ public final class Export4j implements AutoCloseable {
             };
             if (pdf) {
                 var result = compiler.compileVisual(author);
-                var engine = fonts.engine().layoutLimits(layoutLimits).componentLimits(componentLimits);
-                engine.build().write(result.document(), pdfBackend, output);
-                return completed(new Result(result.formulas().size(), result.degradations()));
+                var engine = fonts.engine(missingGlyphPlaceholder).layoutLimits(layoutLimits).componentLimits(componentLimits);
+                var layout = engine.build().write(result.document(), pdfBackend, output);
+                return completed(new Result(result.formulas().size(), result.degradations(),
+                        result.report(), layout.contextualDiagnostics()));
             }
             return writeDocx(compiler.compileDocx(author), fonts, output);
         }
@@ -418,7 +485,7 @@ public final class Export4j implements AutoCloseable {
                 section.pageRegions().footers().forEach(band -> requireRoles(band.blocks(), fonts));
             });
             fonts.word().build().writeMath(result.document(), output);
-            return completed(new Result(result.formulas().size(), result.degradations()));
+            return completed(new Result(result.formulas().size(), result.degradations(), result.report(), List.of()));
         }
     }
 
@@ -446,9 +513,9 @@ public final class Export4j implements AutoCloseable {
             ensureOpen();
             ExecutionContext.progress("FONTS", "", -1, 0, 1);
             var fonts = loadFonts();
-            var engine = fonts.engine().layoutLimits(layoutLimits).componentLimits(componentLimits).build();
-            engine.write(document, pdfBackend, output);
-            return completed(new Result(0, List.of()));
+            var engine = fonts.engine(missingGlyphPlaceholder).layoutLimits(layoutLimits).componentLimits(componentLimits).build();
+            var layout = engine.write(document, pdfBackend, output);
+            return completed(new Result(0, List.of(), EMPTY_REPORT, layout.contextualDiagnostics()));
         }
 
         private Result writeDocx(OutputStream output) throws IOException {

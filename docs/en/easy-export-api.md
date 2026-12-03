@@ -12,7 +12,7 @@ dependencies {
 }
 ```
 
-Maven resolves the same coordinate from Central.
+The Maven and Gradle examples use RC4 from Central. To try APIs marked RC5, build the local Maven repository from `develop` and use version `0.1.0-rc.5`. [Build RC5 locally](releases/0.1.0-rc.5.md)
 
 ```xml
 <dependency>
@@ -31,6 +31,8 @@ try (var export = Export4j.builder().build()) {
     export.markdown("Report **summary**").docx(Path.of("report.docx"));
 }
 ```
+
+A single `markdown(...)` request can export its equations through both `pdf(...)` and `docx(...)`. The RC5 candidate extends the built-in math commands and native Word equation coverage. [Minimal example and formula support](math-api.md)
 
 For PDF export, the no-argument builder checks a fixed set of system font paths. Windows prefers Arial and Microsoft YaHei. macOS tries Arial and Hiragino Sans GB first. On Linux, Latin candidates include Liberation Sans, DejaVu Sans, and Noto Sans, with Noto Sans CJK SC for Chinese. The choice depends on installed fonts, supported formats, and embedding permissions. PDF export fails if a required font or glyph is unavailable. Use explicit fonts as shown below to reproduce PDF layout across hosts.
 
@@ -229,6 +231,8 @@ The same `xml(...)` entry supports [sections, headers, and footers (Chinese)](..
 
 PDF compiles only the visual target; DOCX compiles only the native Word target. A formula drawable in PDF does not fail a PDF request because of an unrelated native Word limitation. Each output execution compiles independently; separate exports do not promise a shared intermediate document.
 
+In RC5, `.docx(...)` writes supported TeX such as `\textbf{CI}` and `\sum\limits_{i=1}^n i` as editable Word equations. Word determines their width and line breaks. Use `.docxFormulaLayout(MathContent.DocxFormulaLayout.PREFLIGHT_WIDTH)` to require an outline width check before export. This mode requires the expression to compile as a vector as well.
+
 Formula fallback candidates are empty by default. Unsupported syntax, unreadable font/resource sources, unregistered roles, and unsupported target structures fail; PDF continues to reject missing glyphs. Fonts missing on a DOCX reader's system are outside export-time physical glyph validation. There is no automatic conversion to images or text, and existing budgets are unchanged. Declare image candidates explicitly during startup when needed:
 
 ```java
@@ -239,7 +243,29 @@ var export = Export4j.builder(latin).eastAsia(chinese)
         .build();
 ```
 
-`Result.degradations()` reports actual changes by occurrence index, target, candidate, and reason; `formulas()` counts occurrences. Font-count, individual-font-byte, and aggregate formula font limits report `LIMIT_EXCEEDED`, including deferred font preparation; an explicit `TEXT` candidate cannot consume those failures. Limits, cancellation, and timeouts cannot fall back. DOCX defaults to standard script font slots and `atLeast` spacing for object paragraphs. Java writes production output directly without Word, LibreOffice, or print services. See [mixed content](rich-content-api.md) for the supported subsets and [local fixes (Chinese)](../verification/easy-export.md#2026-11-19-修复结果) for the existing repair evidence.
+`Result.degradations()` reports each changed representation, its occurrence index, target, and reason. In RC5, `degradation.location()` also gives the input block ID and UTF-16 range. For example, `abstract@1` identifies the second XML iteration. On that block's input string, use `source.substring(location.startUtf16(), location.endUtf16())` to recover the delimited formula. `formulas()` counts occurrences. Font-count, individual-font-byte, and aggregate formula font limits report `LIMIT_EXCEEDED`, including during deferred font preparation. Budget failures, cancellation, and timeouts fail even with an explicit fallback. Java writes DOCX directly with standard script font slots and `atLeast` spacing for object paragraphs. [Mixed content](rich-content-api.md) · [RC5 verification](releases/0.1.0-rc.5.md)
+
+### Select local fallbacks for HTML and Markdown (RC5 candidate)
+
+Select an `ImportFeature` when configuring the import policy. For example, `builder.feature(ImportFeature.LIST_STRUCTURE, WARN, DEGRADE)` enables local fallback for malformed plain-text lists. Match the resulting issue with `issue.isFeature(ImportFeature.LIST_STRUCTURE)`. Use `issue.feature()` to record its stable name in logs or serialized reports. A `WARN`/`DEGRADE` rule for `HTML_ELEMENT` retains the supported content of an unmapped container. `HTML_ATTRIBUTE` and `CSS_PROPERTY` rules allow dropping unmapped attributes or declarations. Markdown still requires explicit `rawHtml(true)` for embedded HTML.
+
+`missingImagePlaceholder(InlineImage)` uses caller-supplied image bytes and dimensions when a referenced image has not been registered. It retains source alternative text when supplied and records the replacement as an `IMAGE_RESOURCE` issue. The caller supplies and authorizes the resources.
+
+`Result.report()` contains actual import issues for the output, with original UTF-16 ranges where available. Embedded XML content uses positions in its own parser input. `IGNORE` entries remain in `issues()` and `losses()`. Invalid input, cancellation, and exceeded budgets still fail.
+
+In mixed Markdown and HTML, opt into each repair with `WARN, DEGRADE`. The default is to fail. Neighboring paragraphs keep their formulas and images even when the HTML elements share a Markdown block.
+
+| Rule | Result |
+| --- | --- |
+| `LIST_STRUCTURE` or `TABLE_STRUCTURE` | Flatten a precisely located malformed plain-text list or table into a paragraph. Supported cases include invalid direct list children and a positive rowspan extending beyond the available rows. |
+| `HTML_REPAIR` | Report and skip a stray closing `span`, `del`, `sub` or `sup` tag when jsoup ignored it and the original token can be located. Misnested tags, duplicate attributes and unlocatable repairs fail. |
+| `CSS_VALUE` | Drop an unrepresentable image dimension such as `width:0`. The registered image and remaining valid styles are retained. |
+
+Pass these cases directly to the importer and inspect `Result.report().losses()` for each action and its location. Malformed list or table subtrees containing formulas, links or images still require a caller decision.
+
+`BLOCK_QUOTE` can retain styled, indented quote text in the body. A `RELATIVE_LINK` rule can retain link text while removing the relative destination and reporting `LINK_TARGET_REMOVED`. Both rules work in Markdown that also contains embedded HTML.
+
+`missingGlyphPlaceholder('?')` enables PDF text replacement after all fonts in the selected role have been tried. At least one font in that role must contain the replacement glyph. The rule applies to source and Java model requests, with model-relative offsets and code points in `Result.layoutDiagnostics()`. DOCX retains the original text and declares the requested font families.
 
 ## Lifetime, budgets, and output
 

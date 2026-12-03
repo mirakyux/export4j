@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.mirakyux.export4j.model;
 
+import com.mirakyux.export4j.model.processing.ProcessingReport;
 import java.util.List;
 
 /** Explicit synchronous input compilation. Implementations own their parser dependencies; neither
@@ -23,6 +24,10 @@ public interface SourceContentParser {
      */
     interface Session extends AutoCloseable {
         List<Block> parse(String namespace, String source, ContentOptions.Resolved options, Remaining remaining);
+        /** Actual diagnostics from successful parse calls, in call order. */
+        default ProcessingReport report() { return lastReport(); }
+        /** Actual diagnostics from the most recent parse, empty when it did not succeed. */
+        default ProcessingReport lastReport() { return new ProcessingReport(ProcessingReport.Phase.ACTUAL, List.of()); }
         @Override default void close() { }
     }
 

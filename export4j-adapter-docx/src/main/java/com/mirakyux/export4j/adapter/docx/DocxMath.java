@@ -10,13 +10,31 @@ import java.util.Optional;
 public sealed interface DocxMath permits DocxMath.Run, DocxMath.Sequence, DocxMath.Fraction,
         DocxMath.Subscript, DocxMath.Superscript, DocxMath.SubSuperscript, DocxMath.Radical,
         DocxMath.Nary, DocxMath.Matrix, DocxMath.Delimiter, DocxMath.Function,
-        DocxMath.LowerLimit, DocxMath.UpperLimit {
+        DocxMath.LowerLimit, DocxMath.UpperLimit, DocxMath.Accent, DocxMath.Bar {
     enum Style { ITALIC, PLAIN, BOLD, BOLD_ITALIC, NORMAL_TEXT }
     enum LimitLocation { SUB_SUP, UNDER_OVER }
-    enum Operator { INTEGRAL, DOUBLE_INTEGRAL, CONTOUR_INTEGRAL, SUM, PRODUCT }
+    enum Operator {
+        INTEGRAL('∫'), DOUBLE_INTEGRAL('∬'), CONTOUR_INTEGRAL('∮'), SUM('∑'), PRODUCT('∏');
+
+        private final int codePoint;
+
+        Operator(int codePoint) { this.codePoint = codePoint; }
+
+        /** Returns the Unicode symbol used for this native large operator. */
+        public String symbol() { return Character.toString(codePoint); }
+
+        /** Looks up a supported large operator by its Unicode symbol. */
+        public static Optional<Operator> fromCodePoint(int codePoint) {
+            for (var operator : values()) {
+                if (operator.codePoint == codePoint) { return Optional.of(operator); }
+            }
+            return Optional.empty();
+        }
+    }
     enum ColumnAlignment { LEFT, CENTER, RIGHT }
     enum BaseAlignment { TOP, CENTER, BOTTOM }
     enum DelimiterShape { CENTERED, MATCH }
+    enum BarPosition { ABOVE, BELOW }
 
     /** fontSize=0 inherits its paragraph; otherwise positive half-point units, at most 144 pt. */
     record Run(String text, Style style, double fontSize, int rgb) implements DocxMath {
@@ -73,7 +91,7 @@ public sealed interface DocxMath permits DocxMath.Run, DocxMath.Sequence, DocxMa
     record Delimiter(String opening, String closing, String separator, List<DocxMath> items,
             boolean grow, DelimiterShape shape) implements DocxMath {
         public Delimiter {
-            character(opening); character(closing); character(separator); items = List.copyOf(items); Objects.requireNonNull(shape, "shape");
+            character(opening, true); character(closing, true); character(separator, true); items = List.copyOf(items); Objects.requireNonNull(shape, "shape");
             if (items.isEmpty() || items.size() > 1024) { throw new IllegalArgumentException("invalid mathematical delimiter arity"); }
         }
         public Delimiter(String opening, String closing, DocxMath content) { this(opening, closing, "|", List.of(content), true, DelimiterShape.CENTERED); }
@@ -87,13 +105,28 @@ public sealed interface DocxMath permits DocxMath.Run, DocxMath.Sequence, DocxMa
     record UpperLimit(DocxMath base, DocxMath limit) implements DocxMath {
         public UpperLimit { Objects.requireNonNull(base, "base"); Objects.requireNonNull(limit, "limit"); }
     }
+    /** An editable accent with a single Unicode character, typically a combining mark. */
+    record Accent(DocxMath base, String marker) implements DocxMath {
+        public Accent {
+            Objects.requireNonNull(base, "base");
+            character(marker, false);
+        }
+    }
+    /** An editable bar spanning the base above or below. */
+    record Bar(DocxMath base, BarPosition position) implements DocxMath {
+        public Bar {
+            Objects.requireNonNull(base, "base");
+            Objects.requireNonNull(position, "position");
+        }
+    }
     static DocxMath run(String text) { return new Run(text); }
     static DocxMath sequence(DocxMath... elements) { return new Sequence(List.of(elements)); }
-    private static void character(String value) {
-        Objects.requireNonNull(value, "delimiter");
-        if (value.codePointCount(0, value.length()) > 1 || value.codePoints().anyMatch(Character::isISOControl)
+    private static void character(String value, boolean allowEmpty) {
+        Objects.requireNonNull(value, "character");
+        if ((!allowEmpty && value.isEmpty()) || value.codePointCount(0, value.length()) > 1
+                || value.codePoints().anyMatch(Character::isISOControl)
                 || value.codePoints().anyMatch(cp -> cp >= 0xd800 && cp <= 0xdfff || cp == 0xfffe || cp == 0xffff)) {
-            throw new IllegalArgumentException("invalid mathematical delimiter character");
+            throw new IllegalArgumentException("invalid mathematical character");
         }
     }
 }

@@ -48,6 +48,9 @@ import com.mirakyux.export4j.model.Table;
 import com.mirakyux.export4j.model.TableCell;
 import com.mirakyux.export4j.model.TableRow;
 import com.mirakyux.export4j.model.VectorResource;
+import com.mirakyux.export4j.model.processing.ProcessingIssue;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy;
+import com.mirakyux.export4j.model.processing.ProcessingReport;
 import java.awt.Color;
 import java.awt.RenderingHints;
 import java.awt.geom.Path2D;
@@ -63,6 +66,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import javax.imageio.ImageIO;
 
 /**
@@ -72,15 +76,26 @@ import javax.imageio.ImageIO;
  * 实例不可变并可并发复用；编写回调同步执行且不被保存。
  */
 public final class MathContent {
+    private static final ProcessingReport EMPTY_REPORT = new ProcessingReport(ProcessingReport.Phase.ACTUAL, List.of());
+    private static final ProcessingIssue.Location UNKNOWN_SOURCE = new ProcessingIssue.Location("", "", "", List.of(), -1, -1);
+
     public enum Target { VISUAL, DOCX }
+    /** Word can lay out its native equations or require a bounded outline width check before export. */
+    public enum DocxFormulaLayout { WORD_NATIVE, PREFLIGHT_WIDTH }
     public enum Fallback { IMAGE, TEXT }
     public enum Reason { UNSUPPORTED_FORMULA, UNSUPPORTED_APPEARANCE, INVALID_FORMULA, RENDERING_FAILED, TOO_WIDE }
 
-    /** 逐式、逐目标的脱敏表示变更，不含公式正文。 */
-    public record Degradation(int formulaIndex, Target target, Fallback representation, Reason reason) {
+    /** 逐式、逐目标的实际降级。location 的块 ID 标识原输入块，UTF-16 范围含分隔符，左闭右开。 */
+    public record Degradation(int formulaIndex, Target target, Fallback representation, Reason reason,
+            ProcessingIssue.Location location) {
         public Degradation {
             if (formulaIndex < 0) { throw new IllegalArgumentException("negative formula index"); }
             Objects.requireNonNull(target, "target"); Objects.requireNonNull(representation, "representation"); Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(location, "location");
+        }
+        /** Creates an entry without an originating source block or range. */
+        public Degradation(int formulaIndex, Target target, Fallback representation, Reason reason) {
+            this(formulaIndex, target, representation, reason, UNKNOWN_SOURCE);
         }
     }
 
@@ -91,40 +106,60 @@ public final class MathContent {
         }
     }
 
-    /** 两个目标来自同一次源解析。visual 不含假槽，docx 的所有数学槽均有绑定。 */
+    /** 两个目标来自同一次源解析。report 记录源导入处理，degradations 记录各目标的公式表示变更。 */
     public record Result(Document document, DocxMathDocument docx, List<Formula> formulas,
-            List<Degradation> degradations) {
+            List<Degradation> degradations, ProcessingReport report) {
         public Result {
             Objects.requireNonNull(document, "document"); Objects.requireNonNull(docx, "docx");
             formulas = List.copyOf(formulas); degradations = List.copyOf(degradations);
+            Objects.requireNonNull(report, "report");
+        }
+        public Result(Document document, DocxMathDocument docx, List<Formula> formulas,
+                List<Degradation> degradations) {
+            this(document, docx, formulas, degradations, EMPTY_REPORT);
         }
     }
 
     /** Visual output only; native Word support does not constrain this compilation. */
-    public record VisualResult(Document document, List<Formula> formulas, List<Degradation> degradations) {
+    public record VisualResult(Document document, List<Formula> formulas, List<Degradation> degradations,
+            ProcessingReport report) {
         public VisualResult {
             Objects.requireNonNull(document, "document");
             formulas = List.copyOf(formulas); degradations = List.copyOf(degradations);
+            Objects.requireNonNull(report, "report");
+        }
+        public VisualResult(Document document, List<Formula> formulas, List<Degradation> degradations) {
+            this(document, formulas, degradations, EMPTY_REPORT);
         }
     }
 
     /** Native Word output only, with occurrence-specific representation diagnostics.
-     * The shared bounded TeX and outline preparation contract still applies.
+     * Outline preparation for native equations follows the configured DOCX formula layout.
      */
-    public record DocxResult(DocxMathDocument document, List<Formula> formulas, List<Degradation> degradations) {
+    public record DocxResult(DocxMathDocument document, List<Formula> formulas, List<Degradation> degradations,
+            ProcessingReport report) {
         public DocxResult {
             Objects.requireNonNull(document, "document");
             formulas = List.copyOf(formulas); degradations = List.copyOf(degradations);
+            Objects.requireNonNull(report, "report");
+        }
+        public DocxResult(DocxMathDocument document, List<Formula> formulas, List<Degradation> degradations) {
+            this(document, formulas, degradations, EMPTY_REPORT);
         }
     }
 
     /** Visual projection of a complete document. Its notes remain available for layout. */
     public record SectionedVisualResult(DocumentTemplate.Rendered document, List<Formula> formulas,
-            List<Degradation> degradations) {
+            List<Degradation> degradations, ProcessingReport report) {
         public SectionedVisualResult {
             Objects.requireNonNull(document, "document");
             formulas = List.copyOf(formulas);
             degradations = List.copyOf(degradations);
+            Objects.requireNonNull(report, "report");
+        }
+        public SectionedVisualResult(DocumentTemplate.Rendered document, List<Formula> formulas,
+                List<Degradation> degradations) {
+            this(document, formulas, degradations, EMPTY_REPORT);
         }
     }
 
@@ -139,23 +174,29 @@ public final class MathContent {
     private final ContentOptions.Resolved defaults;
     private final ImportLimits limits;
     private final MathOptions options;
+    private final DocxFormulaLayout docxLayout;
     private final MathTextFonts textFonts;
     private final int maxFormulas, maxSegments, rasterScale;
     private final double minimumImageScale;
     private final boolean expandObjectLines;
     private final List<Fallback> fallbacks;
     private final Map<String, InlineImage> images;
+    private final InlineImage missingImagePlaceholder;
+    private final ProcessingPolicy processingPolicy;
     private final Map<String, List<String>> families;
     private final PageSettings pageSettings;
     private final DocumentMetadata metadata;
 
     private MathContent(Builder b) {
         defaults = b.defaults; limits = b.limits; options = b.options;
+        docxLayout = b.docxLayout;
         textFonts = b.textFonts;
         maxFormulas = b.maxFormulas; maxSegments = b.maxSegments; rasterScale = b.rasterScale;
         minimumImageScale = b.minimumImageScale; fallbacks = List.copyOf(b.fallbacks);
         expandObjectLines = b.expandObjectLines;
         images = Map.copyOf(b.images); families = Map.copyOf(b.families);
+        missingImagePlaceholder = b.missingImagePlaceholder;
+        processingPolicy = b.processingPolicy;
         pageSettings = b.pageSettings; metadata = b.metadata;
     }
 
@@ -174,7 +215,7 @@ public final class MathContent {
     }
 
     /** Compiles source for native Word output without constructing a final visual document.
-     * Outline preparation still checks the shared source and geometry budgets.
+     * The default layout checks outline widths. WORD_NATIVE uses the native TeX grammar and budgets.
      */
     public DocxResult readDocx(String source) throws IOException {
         Objects.requireNonNull(source, "source");
@@ -183,46 +224,46 @@ public final class MathContent {
 
     /** 所有公式额度跨回调内的源块累计，预算与取消异常不能进入降级分支。 */
     public Result compile(Author author) throws IOException {
-        var capture = new Capture();
+        var capture = new Capture(true, true);
         var source = source(author::compile, capture);
         var visual = new Projection(capture, Target.VISUAL).document(source);
         var docx = docx(source, capture);
-        return new Result(visual, docx, formulas(capture), capture.degradations);
+        return new Result(visual, docx, formulas(capture), capture.degradations, capture.sourceReport);
     }
 
     /** Parses once in the shared source session and projects only visual output.
      * The author is synchronous and is not retained; omitted or duplicated formulas still fail.
      */
     public VisualResult compileVisual(Author author) throws IOException {
-        var capture = new Capture();
+        var capture = new Capture(true, false);
         var source = source(author::compile, capture);
         var visual = new Projection(capture, Target.VISUAL).document(source);
-        return new VisualResult(visual, formulas(capture), capture.degradations);
+        return new VisualResult(visual, formulas(capture), capture.degradations, capture.sourceReport);
     }
 
     /** Parses once in the shared source session and projects only native Word output.
      * The author is synchronous and is not retained; omitted or duplicated formulas still fail.
-     * Shared bounded TeX and outline preparation remain required for formula geometry.
+     * The configured DOCX formula layout determines whether native equations require outline geometry.
      */
     public DocxResult compileDocx(Author author) throws IOException {
-        var capture = new Capture();
+        var capture = new Capture(false, true);
         var source = source(author::compile, capture);
-        return new DocxResult(docx(source, capture), formulas(capture), capture.degradations);
+        return new DocxResult(docx(source, capture), formulas(capture), capture.degradations, capture.sourceReport);
     }
 
     /** Compiles a complete document for visual layout using each section's available width. */
     public SectionedVisualResult compileSectionedVisual(SectionedAuthor author) throws IOException {
-        var capture = new Capture();
+        var capture = new Capture(true, false);
         var source = source(author::compile, capture);
         var projection = new Projection(capture, Target.VISUAL);
         var visual = projection.sectioned(source);
-        return new SectionedVisualResult(visual, formulas(capture), capture.degradations);
+        return new SectionedVisualResult(visual, formulas(capture), capture.degradations, capture.sourceReport);
     }
 
     /** Compiles sections and repeating bands for native Word output. Footnotes and endnotes
      * require a native Word mapping and cause an IOException. */
     public DocxResult compileSectionedDocx(SectionedAuthor author) throws IOException {
-        var capture = new Capture();
+        var capture = new Capture(false, true);
         var source = source(author::compile, capture);
         if (!source.notes().isEmpty()) {
             throw new IOException("DOCX export does not support XML footnotes or endnotes");
@@ -230,7 +271,7 @@ public final class MathContent {
         var projection = new Projection(capture, Target.DOCX);
         var body = projection.sectioned(source).document();
         return new DocxResult(NativeMathBinding.bind(body, projection.nativeEquations, true),
-                formulas(capture), capture.degradations);
+                formulas(capture), capture.degradations, capture.sourceReport);
     }
 
     @FunctionalInterface
@@ -240,12 +281,16 @@ public final class MathContent {
         var builder = ContentImporter.builder().defaults(defaults).limits(limits)
                 .maxFormulas(maxFormulas).maxFormulaUtf16(options.maxSourceLength())
                 .maxVectorSegments(maxSegments).pageSettings(pageSettings).metadata(metadata)
-                .formulaProcessor(capture);
+                .formulaProcessor(capture).processingPolicy(processingPolicy);
+        if (missingImagePlaceholder != null) {
+            builder.missingImagePlaceholder(missingImagePlaceholder);
+        }
         images.forEach(builder::image);
         families.forEach((name, roles) -> builder.fontFamily(name, roles.get(0), roles.get(1), roles.get(2), roles.get(3)));
         T source;
         try (var sources = new MathContentSource(builder.build(), defaults, limits, metadata, pageSettings)) {
             source = Objects.requireNonNull(Objects.requireNonNull(author, "author").compile(sources), "document");
+            capture.sourceReport = sources.report();
         }
         catch (FormulaSyntax.LimitExceededException failure) { throw new MathException(MathException.Reason.LIMIT_EXCEEDED, failure); }
         return source;
@@ -266,12 +311,15 @@ public final class MathContent {
                 .formulas(true).build().resolve(ContentOptions.defaults());
         private ImportLimits limits = ImportLimits.DEFAULT;
         private MathOptions options = MathOptions.DEFAULT;
+        private DocxFormulaLayout docxLayout = DocxFormulaLayout.PREFLIGHT_WIDTH;
         private MathTextFonts textFonts = MathTextFonts.EMPTY;
         private int maxFormulas = 1_000, maxSegments = 1_000_000, rasterScale = 4;
         private double minimumImageScale = 0.5;
         private boolean expandObjectLines = true;
         private List<Fallback> fallbacks = List.of();
         private final Map<String, InlineImage> images = new LinkedHashMap<>();
+        private InlineImage missingImagePlaceholder;
+        private ProcessingPolicy processingPolicy = ProcessingPolicy.STRICT;
         private final Map<String, List<String>> families = new LinkedHashMap<>();
         private PageSettings pageSettings = PageSettings.A4;
         private DocumentMetadata metadata = DocumentMetadata.EMPTY;
@@ -281,6 +329,11 @@ public final class MathContent {
         public Builder defaults(ContentOptions.Resolved value) { defaults = Objects.requireNonNull(value, "defaults"); return this; }
         public Builder limits(ImportLimits value) { limits = Objects.requireNonNull(value, "limits"); return this; }
         public Builder options(MathOptions value) { options = Objects.requireNonNull(value, "options"); return this; }
+        /** Selects the Word equation layout. The compiler default checks outline widths. */
+        public Builder docxFormulaLayout(DocxFormulaLayout value) {
+            docxLayout = Objects.requireNonNull(value, "docxFormulaLayout");
+            return this;
+        }
         /** Explicit physical fonts for text/textrm inside formulas; encoded sources are snapshotted by MathTextFonts. */
         public Builder textFonts(MathTextFonts value) { textFonts = Objects.requireNonNull(value, "textFonts"); return this; }
         public Builder maxFormulas(int value) { if (value < 1) { throw new IllegalArgumentException("formula limit must be positive"); } maxFormulas = value; return this; }
@@ -294,6 +347,16 @@ public final class MathContent {
         /** 新编排入口默认扩展对象行框；false 严格保留调用方声明的固定行距。 */
         public Builder expandObjectLines(boolean value) { expandObjectLines = value; return this; }
         public Builder image(String key, InlineImage value) { if (Objects.requireNonNull(key, "key").isBlank()) { throw new IllegalArgumentException("empty image key"); } images.put(key, Objects.requireNonNull(value, "image")); return this; }
+        /** Uses the supplied image for missing HTML or Markdown resources. */
+        public Builder missingImagePlaceholder(InlineImage value) {
+            missingImagePlaceholder = Objects.requireNonNull(value, "missingImagePlaceholder");
+            return this;
+        }
+        /** Applies to source import. Formula target fallbacks use {@link #fallbacks(List)}. */
+        public Builder processingPolicy(ProcessingPolicy value) {
+            processingPolicy = Objects.requireNonNull(value, "processingPolicy");
+            return this;
+        }
         public Builder fontFamily(String family, String regular, String bold, String italic, String boldItalic) { families.put(Objects.requireNonNull(family, "family"), List.of(regular, bold, italic, boldItalic)); return this; }
         public Builder pageSettings(PageSettings value) { pageSettings = Objects.requireNonNull(value, "pageSettings"); return this; }
         public Builder metadata(DocumentMetadata value) { metadata = Objects.requireNonNull(value, "metadata"); return this; }
@@ -301,52 +364,83 @@ public final class MathContent {
     }
 
     private final class Capture implements FormulaProcessor {
+        private final boolean needsOutline, needsWord;
         private final IdentityHashMap<VectorResource, Occurrence> occurrences = new IdentityHashMap<>();
         private final List<Occurrence> ordered = new ArrayList<>();
         private final List<Degradation> degradations = new ArrayList<>();
+        private ProcessingReport sourceReport;
         private long segments;
+        private Capture(boolean visual, boolean word) {
+            needsOutline = visual || docxLayout == DocxFormulaLayout.PREFLIGHT_WIDTH;
+            needsWord = word;
+        }
         @Override public InlineVector render(String tex, boolean display, double size, int rgb, int available) {
             return render(tex, display, new InlineStyle("", size, rgb, 0, false, false), available);
         }
         @Override public InlineVector render(String tex, boolean display, InlineStyle appearance, int available) {
+            return render(tex, display, appearance, available, UNKNOWN_SOURCE);
+        }
+        @Override public InlineVector render(String tex, boolean display, InlineStyle appearance, int available,
+                ProcessingIssue.Location location) {
             ExecutionContext.checkpoint();
             if (ordered.size() >= maxFormulas) { throw limit(); }
-            if (available <= 1) { throw limit(); }
             double size = appearance.fontSize();
             int rgb = appearance.rgb();
-            var local = new MathOptions(size, display, options.maxSourceLength(), options.maxDepth(), options.maxCommands(),
-                    options.maxPaths(), Math.min(Math.min(options.maxSegments(), VectorResource.MAX_SEGMENTS - 1), available - 1), options.maxExtent());
-            InlineVector vector;
-            MathException failure = null;
-            try {
-                var rendered = TexMath.vector(tex, local, textFonts);
-                vector = new InlineVector(rendered.resource(), rendered.logicalText(), rgb, "");
-            } catch (MathException ex) {
-                if (ex.reason() == MathException.Reason.LIMIT_EXCEEDED) { throw ex; }
-                failure = ex;
-                // 假槽只在编译中存在，最终视觉投影必须换成明确的候选表示。
-                vector = new InlineVector(VectorResource.of(1, 1, 0, List.of(
-                        new VectorResource.Segment(VectorResource.Operation.MOVE, List.of(0.0, 0.0)),
-                        new VectorResource.Segment(VectorResource.Operation.LINE, List.of(1.0, -1.0)))),
-                        tex.replace('\r', ' ').replace('\n', ' ').replace('\t', ' '), rgb, "");
+            var word = needsWord ? nativeFormula(tex, display, size) : null;
+            InlineVector vector = null;
+            MathException outlineFailure = null;
+            boolean imageCandidate = word != null && word.failure != null
+                    && !fallbacks.isEmpty() && fallbacks.getFirst() == Fallback.IMAGE;
+            if (needsOutline || imageCandidate) {
+                if (available <= 1) { throw limit(); }
+                var local = new MathOptions(size, display, options.maxSourceLength(), options.maxDepth(), options.maxCommands(),
+                        options.maxPaths(), Math.min(Math.min(options.maxSegments(), VectorResource.MAX_SEGMENTS - 1), available - 1), options.maxExtent());
+                try {
+                    var rendered = TexMath.vector(tex, local, textFonts);
+                    vector = new InlineVector(rendered.resource(), rendered.logicalText(), rgb, "");
+                } catch (MathException ex) {
+                    if (ex.reason() == MathException.Reason.LIMIT_EXCEEDED) { throw ex; }
+                    outlineFailure = ex;
+                }
             }
-            // 无绘制效果的末尾 MOVE 为编译身份保留独立资源；模型的值压缩不能合并两次相同公式。
-            // 该段同样计入源预算，最终视觉文档使用原轮廓，不包含身份段。
-            var geometry = new ArrayList<>(vector.resource().segments());
+            // A non-drawing identity segment keeps repeated occurrences distinct through model compaction.
+            var geometry = new ArrayList<VectorResource.Segment>();
+            double width = 1, ascent = 1, descent = 0;
+            String reading = tex.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ');
+            if (vector != null) {
+                var resource = vector.resource();
+                geometry.addAll(resource.segments());
+                width = resource.width(); ascent = resource.ascent(); descent = resource.descent();
+                reading = vector.logicalText();
+            }
             geometry.add(new VectorResource.Segment(VectorResource.Operation.MOVE,
-                    List.of(Math.scalb((double) ordered.size() + 1, -32) * vector.resource().width(), 0.0)));
-            var slot = new InlineVector(VectorResource.of(vector.resource().width(), vector.resource().ascent(),
-                    vector.resource().descent(), geometry), vector.logicalText(), vector.rgb(), "");
+                    List.of(Math.scalb((double) ordered.size() + 1, -32) * width, 0.0)));
+            var slot = new InlineVector(VectorResource.of(width, ascent, descent, geometry), reading, rgb, "");
             segments += slot.resource().segmentCount();
             if (segments > maxSegments) { throw limit(); }
-            var occurrence = new Occurrence(new Formula(ordered.size(), tex, display), local, appearance, vector, slot, failure);
+            var occurrence = new Occurrence(new Formula(ordered.size(), tex, display), appearance, location,
+                    vector, outlineFailure, slot, word);
             ordered.add(occurrence); occurrences.put(slot.resource(), occurrence);
             return slot;
         }
     }
 
-    private record Occurrence(Formula formula, MathOptions options, InlineStyle appearance,
-            InlineVector vector, InlineVector slot, MathException failure) { }
+    private NativeFormula nativeFormula(String tex, boolean display, double size) {
+        try {
+            var expression = TexMath.docx(tex, options.withDisplay(display));
+            if (size * 2 != Math.rint(size * 2)) {
+                return new NativeFormula(null, new MathException(MathException.Reason.UNSUPPORTED_SYNTAX),
+                        Reason.UNSUPPORTED_APPEARANCE);
+            }
+            return new NativeFormula(expression, null, null);
+        } catch (MathException ex) {
+            if (ex.reason() == MathException.Reason.LIMIT_EXCEEDED) { throw ex; }
+            return new NativeFormula(null, ex, reason(ex));
+        }
+    }
+    private record NativeFormula(DocxMath expression, MathException failure, Reason reason) { }
+    private record Occurrence(Formula formula, InlineStyle appearance, ProcessingIssue.Location location,
+            InlineVector vector, MathException outlineFailure, InlineVector slot, NativeFormula word) { }
 
     private record RegionSource(String kind, PageRegion content) { }
 
@@ -507,13 +601,16 @@ public final class MathContent {
                         throw new IllegalArgumentException("compiled formula appearance or reading text was changed by author");
                     }
                     if (!visited.add(occurrence)) { throw new IllegalArgumentException("formula identity occurs more than once"); }
-                    if (available <= 0) { throw new IllegalArgumentException("formula has no available line width"); }
                     content.add(representation(occurrence, v.hyperlink(), available));
                 } else { content.add(item); }
             }
             double ascent = 0, descent = 0;
             for (var item : content) {
-                if (item instanceof InlineVector v) { ascent = Math.max(ascent, v.resource().ascent()); descent = Math.max(descent, v.resource().descent()); }
+                if (item instanceof InlineVector v) {
+                    if (target == Target.DOCX && docxLayout == DocxFormulaLayout.WORD_NATIVE
+                            && capture.occurrences.containsKey(v.resource())) { continue; }
+                    ascent = Math.max(ascent, v.resource().ascent()); descent = Math.max(descent, v.resource().descent());
+                }
                 else if (item instanceof InlineImage image) { ascent = Math.max(ascent, image.height() - image.baselineShift()); descent = Math.max(descent, image.baselineShift()); }
             }
             // The compiler has no paragraph font stack or baseline metrics. Preserve the entire
@@ -526,37 +623,31 @@ public final class MathContent {
             return Paragraph.mixed(p.id(), content, format);
         }
         private InlineContent representation(Occurrence o, String link, double available) throws IOException {
-            MathException failure = o.failure;
+            MathException failure = o.outlineFailure;
             Reason reason = failure == null ? Reason.TOO_WIDE : reason(failure);
             if (target == Target.DOCX) {
-                if (o.options.fontSize() * 2 != Math.rint(o.options.fontSize() * 2)) {
-                    failure = new MathException(MathException.Reason.UNSUPPORTED_SYNTAX);
-                    reason = Reason.UNSUPPORTED_APPEARANCE;
-                } else {
-                    try {
-                        DocxMath expression = TexMath.docx(o.formula.tex(), o.options);
-                        if (o.failure == null && o.vector.resource().width() <= available) {
-                            nativeEquations.put("equation-" + o.formula.index(), new NativeMathBinding.Equation(o.slot, expression, o.formula.display(), o.options.fontSize()));
-                            return new InlineVector(o.slot.resource(), o.slot.logicalText(), o.slot.rgb(), link);
-                        }
-                    } catch (MathException ex) {
-                        if (ex.reason() == MathException.Reason.LIMIT_EXCEEDED) { throw ex; }
-                        failure = ex; reason = reason(ex);
-                    }
+                if (o.word.failure != null) {
+                    failure = o.word.failure;
+                    reason = o.word.reason;
+                } else if (docxLayout == DocxFormulaLayout.WORD_NATIVE || o.vector != null && o.vector.resource().width() <= available) {
+                    nativeEquations.put("equation-" + o.formula.index(), new NativeMathBinding.Equation(o.slot,
+                            o.word.expression, o.formula.display(), o.appearance.fontSize(), o.appearance.fontRole()));
+                    return new InlineVector(o.slot.resource(), o.slot.logicalText(), o.slot.rgb(), link);
                 }
             } else if (failure == null && o.vector.resource().width() <= available) {
                 return new InlineVector(o.vector.resource(), o.vector.logicalText(), o.vector.rgb(), link);
             }
+            if (available <= 0) { throw new IllegalArgumentException("formula has no available line width"); }
             for (var candidate : fallbacks) {
-                if (candidate == Fallback.IMAGE && o.failure == null) {
+                if (candidate == Fallback.IMAGE && o.vector != null) {
                     double scale = Math.min(1, available / o.vector.resource().width());
                     if (scale < minimumImageScale) { continue; }
                     var image = raster(o.vector, scale, link);
-                    capture.degradations.add(new Degradation(o.formula.index(), target, candidate, reason));
+                    capture.degradations.add(new Degradation(o.formula.index(), target, candidate, reason, o.location));
                     return image;
                 }
                 if (candidate == Fallback.TEXT) {
-                    capture.degradations.add(new Degradation(o.formula.index(), target, candidate, reason));
+                    capture.degradations.add(new Degradation(o.formula.index(), target, candidate, reason, o.location));
                     String delimiter = o.formula.display() ? "$$" : "$";
                     return new InlineText(delimiter + o.formula.tex() + delimiter, o.appearance, link);
                 }
@@ -565,15 +656,22 @@ public final class MathContent {
             throw new IllegalArgumentException("formula exceeds available width and no permitted representation fits");
         }
         private Table table(Table t, double width) throws IOException {
-            var widths = columnWidths(t.columns(), width);
+            // Only an actual image candidate needs a physical column width in Word-native mode.
+            boolean fit = target == Target.VISUAL || docxLayout == DocxFormulaLayout.PREFLIGHT_WIDTH
+                    || hasSlots(t, o -> o.word.failure != null && o.vector != null
+                            && !fallbacks.isEmpty() && fallbacks.getFirst() == Fallback.IMAGE);
+            var widths = fit ? columnWidths(t.columns(), width) : null;
             var grid = t.grid();
             var rows = new ArrayList<TableRow>();
             for (int row = 0; row < t.rows().size(); row++) {
                 var cells = new ArrayList<TableCell>();
                 for (var anchor : grid.anchorRows().get(row)) {
-                    var cell = anchor.cell(); double inner = 0;
-                    for (int col = anchor.columnIndex(); col < anchor.columnIndex() + cell.columnSpan(); col++) { inner += widths[col]; }
-                    inner = Math.max(1, inner - t.format().padding().left() - t.format().padding().right());
+                    var cell = anchor.cell(); double inner = width;
+                    if (fit) {
+                        inner = 0;
+                        for (int col = anchor.columnIndex(); col < anchor.columnIndex() + cell.columnSpan(); col++) { inner += widths[col]; }
+                        inner = Math.max(1, inner - t.format().padding().left() - t.format().padding().right());
+                    }
                     if (cell.hasBlocks()) { cell = cell.toBuilder().blocks(blocks(cell.blocks(), inner)).build(); }
                     else {
                         var f = cell.format();
@@ -589,16 +687,28 @@ public final class MathContent {
             return new Table(t.id(), t.columns(), rows, t.headerRows(), t.format());
         }
         private boolean hasSlots(Block block) {
+            return hasSlots(block, o -> true);
+        }
+        private boolean hasSlots(Block block, Predicate<Occurrence> match) {
             boolean[] found = {false};
+            Predicate<Paragraph.VectorSpan> matches = span -> {
+                var o = capture.occurrences.get(span.vector().resource());
+                return o != null && match.test(o);
+            };
             SemanticTree.walk(block, visit -> {
-                if (visit.block() instanceof Paragraph p) {
-                    found[0] |= p.vectors().stream().anyMatch(v -> capture.occurrences.containsKey(v.vector().resource()));
-                } else if (visit.block() instanceof Table t) {
+                if (found[0]) { return; }
+                var vectors = switch (visit.block()) {
+                    case Paragraph p -> p.vectors();
+                    case Heading h -> h.vectors();
+                    case NumberedItem n -> n.vectors();
+                    case BulletItem b -> b.vectors();
+                    default -> List.<Paragraph.VectorSpan>of();
+                };
+                found[0] = vectors.stream().anyMatch(matches);
+                if (visit.block() instanceof Table t) {
                     for (var row : t.rows()) {
                         for (var cell : row.cells()) {
-                            if (!cell.hasBlocks()) {
-                                found[0] |= cell.vectors().stream().anyMatch(v -> capture.occurrences.containsKey(v.vector().resource()));
-                            }
+                            if (!cell.hasBlocks() && cell.vectors().stream().anyMatch(matches)) { found[0] = true; return; }
                         }
                     }
                 }

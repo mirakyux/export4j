@@ -131,9 +131,9 @@ public final class DesignerApp {
                 method(exchange, "GET");
                 String query = exchange.getRequestURI().getRawQuery();
                 if (query == null || !query.matches("name=(Regular|Bold|Chinese)\\.ttf")) { throw new Rejected(400, "font role required"); }
-                byte[] bytes = history.current().bundle().fonts().get(query.substring(5));
-                if (bytes == null) { throw new Rejected(404, "font role not found"); }
-                send(exchange, "font/ttf", bytes); return;
+                var font = history.current().bundle().fontResources().get(query.substring(5));
+                if (font == null) { throw new Rejected(404, "font role not found"); }
+                send(exchange, "font/ttf", font.bytes()); return;
             }
             if (path.equals("/api/image")) {
                 method(exchange, "GET");
@@ -352,7 +352,7 @@ public final class DesignerApp {
             var retained = history.retained().stream().map(DesignerProject::bundle).toList();
             resourceIdentities.keySet().removeIf(bundle -> !retained.contains(bundle));
             var project = history.current(); var fonts = new ArrayList<Object>();
-            project.bundle().fonts().forEach((name, bytes) -> fonts.add(BindingJson.object("name", name, "bytes", bytes.length)));
+            project.bundle().fontResources().forEach((name, font) -> fonts.add(BindingJson.object("name", name, "bytes", font.byteSize())));
             var images = new ArrayList<Object>(); project.bundle().images().forEach((name, image) -> images.add(BindingJson.object("name", name, "width", image.pixelWidth(), "height", image.pixelHeight())));
             return BindingJson.object("revision", revision, "source", project.bundle().source(), "data", project.data(), "outline", entry(DesignerXml.outline(DesignerXml.parse(project.bundle().source()).getDocumentElement(), "")),
                     "fonts", fonts, "images", images, "fragments", project.bundle().fragments(), "licenses", project.bundle().licenses().keySet().stream().sorted().toList(),
@@ -372,7 +372,10 @@ public final class DesignerApp {
             if (cached != null) { return cached; }
             var resources = new java.util.TreeMap<String, String>();
             var digest = java.security.MessageDigest.getInstance("SHA-256");
-            bundle.fonts().forEach((name, bytes) -> resources.put("fonts/" + name, java.util.HexFormat.of().formatHex(digest.digest(bytes))));
+            bundle.fontResources().forEach((name, font) -> {
+                digest.update(font.readOnlyBuffer());
+                resources.put("fonts/" + name, java.util.HexFormat.of().formatHex(digest.digest()));
+            });
             String fontIdentity = java.util.HexFormat.of().formatHex(digest.digest(BindingJson.write(resources).getBytes(StandardCharsets.UTF_8)));
             bundle.images().forEach((name, image) -> resources.put("images/" + name, image.id()));
             bundle.fragments().forEach((name, source) -> resources.put("fragments/" + name, source));

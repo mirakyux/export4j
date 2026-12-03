@@ -3,11 +3,13 @@ package com.mirakyux.export4j.adapter.docx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +42,23 @@ import com.mirakyux.export4j.model.TableFormat;
 import com.mirakyux.export4j.model.TableRow;
 
 class DocxAdapterTest {
+    @Test void aBrokenBorrowedStreamIsNotRetriedDuringZipCleanup() {
+        var disconnected = new IOException("disconnected");
+        class Disconnected extends OutputStream {
+            int bytes;
+            int failures;
+            @Override public void write(int value) throws IOException {
+                if (bytes == 16) { failures++; throw disconnected; }
+                bytes++;
+            }
+            @Override public void close() { throw new AssertionError("caller owns output"); }
+        }
+        var sink = new Disconnected();
+        var document = Document.builder().paragraph("Hello").build();
+        assertSame(disconnected, assertThrows(IOException.class, () -> new DocxAdapter().write(document, sink)));
+        assertEquals(1, sink.failures);
+    }
+
     @Test void richHeadingsListsAndJustifiedStrictCellsRoundTripWithNativeAlignment() throws IOException {
         var format = ParagraphFormat.of(12).withAlignment(ParagraphAlignment.JUSTIFY)
                 .withLineBreakPolicy(com.mirakyux.export4j.model.LineBreakPolicy.CJK_STRICT);

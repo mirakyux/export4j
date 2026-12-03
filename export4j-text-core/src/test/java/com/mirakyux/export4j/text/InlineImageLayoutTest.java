@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.DoubleSummaryStatistics;
 import java.util.List;
 import java.util.Map;
 import javax.imageio.ImageIO;
@@ -160,6 +161,57 @@ class InlineImageLayoutTest {
         }
         assertTrue(layout.diagnostics().isEmpty());
     }
+    @Test void atomicObjectsFitByModelWidthEvenWhenAwtRoundsInEitherDirection() throws IOException {
+        var group = FontGroup.strict(List.of(face("LiberationSans-Regular.ttf")));
+        var spans = List.of(new StyledSpan("\ufffc", group, 12, 0, 0, false, false));
+        var style = new ParagraphStyle(12, 40, 0, 0, TextAlignment.RIGHT);
+        var layouter = new ParagraphLayouter();
+        // 74.4 rounds up as a float, 74.6 rounds down. The narrower widths round to the same float.
+        for (double width : List.of(74.4, 74.6)) {
+            var image = image(width, 18, 0);
+            var field = new InlineField(InlineField.Kind.PAGE, "", width, InlineStyle.of(12));
+            var vector = new InlineGraphic(width, 10, 0, new TextOutline("formula", List.of(), 0));
+            List<java.util.function.DoubleFunction<ParagraphLayout>> layouts = List.of(
+                    available -> layouter.layout(spans, available, style, Map.of(0, image)),
+                    available -> layouter.layout(spans, available, style, Map.of(), Map.of(0, field)),
+                    available -> layouter.layout(spans, available, style, Map.of(), Map.of(), Map.of(0, vector)));
+            for (var layout : layouts) {
+                var exact = layout.apply(width).lines().getFirst();
+                assertEquals(width, exact.width());
+                assertEquals(0, exact.offsetX());
+                double extra = 0.0000001;
+                var wider = layout.apply(width + extra).lines().getFirst();
+                assertEquals(width, wider.width());
+                assertEquals((width + extra) - width, wider.offsetX());
+                var failure = assertThrows(TextLayoutException.class, () -> layout.apply(width - extra));
+                assertEquals(TextLayoutException.Code.GLYPH_TOO_WIDE, failure.code());
+                assertEquals(0, failure.sourceIndex());
+            }
+        }
+    }
+
+    @Test void exactMixedLinePositionsAndWrapsTwoFractionalObjects() throws IOException {
+        var group = FontGroup.strict(List.of(face("LiberationSans-Regular.ttf")));
+        var layouter = new ParagraphLayouter();
+        var style = new ParagraphStyle(12, 40, 0, 0, TextAlignment.CENTER);
+        var text = new StyledSpan("A", group, 12, 0, 0, false, false);
+        double letter = layouter.layoutOpenType(List.of(text), 100, style).lines().getFirst().width();
+        var spans = List.of(new StyledSpan("\ufffcA\ufffc", group, 12, 0, 0, false, false));
+        var images = Map.of(0, image(74.4, 18, 0), 2, image(23.3, 18, 0));
+        double available = letter + (74.4 + 23.3);
+        var exact = layouter.layout(spans, available, style, images).lines();
+        assertEquals(1, exact.size());
+        var line = exact.getFirst();
+        assertEquals(available, line.width());
+        assertEquals(0, line.offsetX());
+        assertEquals(74.4, line.glyphRunBoxes().getFirst().x());
+        assertEquals(74.4 + letter, line.images().getLast().x());
+        var wrapped = layouter.layout(spans, available - 0.0000001, style, images).lines();
+        assertEquals(2, wrapped.size());
+        assertEquals(2, wrapped.getLast().sourceStart());
+        assertEquals(2, wrapped.getLast().images().getFirst().sourceIndex());
+    }
+
     @Test void bidiPlacesObjectsWithinMeasuredLineAndPreservesLogicalText() throws IOException {
         var group = fonts(false); String text = "العربية \ufffc لا \ufffc";
         var result = new ParagraphLayouter().layout(List.of(new StyledSpan(text, group, 14, 0, 0, false, false)),
@@ -170,6 +222,40 @@ class InlineImageLayoutTest {
         assertTrue(line.images().stream().allMatch(b -> b.x() + b.image().width() <= line.width() + 1e-5));
         assertEquals(300, line.offsetX() + line.width(), 1e-6);
     }
+    @Test void bidiDigitsKeepTheirDecorationsAndDoNotAbsorbTheFollowingLatinRun() throws IOException {
+        var group = FontGroup.strict(List.of(face("LiberationSans-Regular.ttf"), face("NotoSansHebrew-Regular.ttf")));
+        var style = new ParagraphStyle(12, 40, 0, 0, TextAlignment.LEFT);
+        var layouter = new ParagraphLayouter();
+        var images = Map.of(3, image(18, 6, 0), 4, image(21, 6, 0), 12, image(24, 6, 0));
+        for (boolean withImages : List.of(false, true)) {
+            String text = withImages ? "A א\ufffc\ufffcב 32 E \ufffcR" : "A אב 32 E R";
+            for (boolean underline : List.of(false, true)) {
+                var spans = List.of(new StyledSpan(text, group, 12, 0, 0, underline, !underline));
+                var layout = layouter.layout(spans, withImages ? 85 : 46, style, withImages ? images : Map.of());
+                var digits = layout.lines().getFirst().outlines().stream()
+                        .filter(outline -> outline.logicalText().equals("32")).findFirst().orElseThrow();
+                var xs = inkXBounds(digits);
+                // With these 12 pt fonts the digits follow "A " visually and advance 13.3477 pt.
+                assertEquals(10.676, xs.getMin(), .001);
+                assertEquals(24.023, xs.getMax(), .001);
+            }
+            var plain = List.of(new StyledSpan(text, group, 12, 0, 0, false, false));
+            var full = layouter.layout(plain, 130, style, withImages ? images : Map.of());
+            assertEquals(1, full.lines().size());
+            // The level-0 Latin E follows the complete RTL group, including the level-2 digits.
+            var latin = full.lines().getFirst().outlines().stream()
+                    .filter(outline -> outline.logicalText().contains("E")).findFirst().orElseThrow();
+            var xs = inkXBounds(latin);
+            assertEquals(withImages ? 85.389 : 46.389, xs.getMin(), .001);
+        }
+    }
+
+    private static DoubleSummaryStatistics inkXBounds(TextOutline outline) {
+        return outline.segments().stream().flatMapToDouble(segment ->
+                java.util.stream.IntStream.range(0, segment.coordinates().size() / 2)
+                        .mapToDouble(i -> segment.coordinates().get(2 * i))).summaryStatistics();
+    }
+
     @Test void imagesBypassMissingGlyphReplacementButStillEnforceFixedHeightAndWidth() throws IOException {
         var group = fonts(true); var small = image(12, 15, 0); var tall = image(12, 80, 0);
         var spans = List.of(new StyledSpan("\ufffc", group, 12, 0, 0, false, false));

@@ -25,7 +25,8 @@ public final class XmlTemplateBundleConsumer {
                 .fragment("intro", original.fragments().get("intro").replace("ORIGINAL-FRAGMENT", "EDITED-FRAGMENT")).build();
         edited.write(output.resolve("consumer-template.zip"));
         var reopened = XmlTemplateBundle.read(Files.readAllBytes(output.resolve("consumer-template.zip")));
-        var engine = DocumentEngine.builder(FontGroup.strict(List.of(TrueTypeFontLoader.load(reopened.fonts().get("Regular.ttf"))))).build();
+        var font = reopened.fontResources().get("Regular.ttf");
+        var engine = DocumentEngine.builder(FontGroup.strict(List.of(TrueTypeFontLoader.load(font.bytes())))).build();
         render(original, engine, output, "consumer-template-original", true);
         render(reopened, engine, output, "consumer-template-edited", false);
         System.out.println("Independent ZIP template loaded, edited, saved and rendered using Maven artifacts");

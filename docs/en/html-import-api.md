@@ -4,13 +4,18 @@
 
 For input that mixes Markdown and raw HTML tables, such as MinerU output, caller code can explicitly convert it to HTML and import it strictly through this entry point. See [literature PDF integration (Chinese)](../literature-pdf-integration.md) for local image registration, merged-table widths, figure/caption pagination and mathematical-content limits.
 
+In the RC5 candidate, when parsing HTML formulas through `ContentImporter` or Starter, keep both `$` delimiters in the same HTML text node. For example, write `<strong>$x$</strong>`. In `<p>Price $5</p><p>$x$</p>`, the first paragraph retains its price and the second contains one equation.
+
+With the RC5 candidate, use the `ImportFeature` enum to select a feature. On RC4, pass the matching name, such as `"BLOCK_QUOTE"`.
+
 ```java
 import com.mirakyux.export4j.adapter.web.HtmlImporter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.model.edit.DocumentEditor;
 import com.mirakyux.export4j.model.processing.ProcessingPolicy;
 
 var policy = ProcessingPolicy.builder()
-        .feature("BLOCK_QUOTE", ProcessingPolicy.Action.WARN,
+        .feature(ImportFeature.BLOCK_QUOTE, ProcessingPolicy.Action.WARN,
                 ProcessingPolicy.Treatment.DEGRADE)
         .build();
 var prepared = HtmlImporter.builder().policy(policy).build()
@@ -32,7 +37,7 @@ Input is an immutable String. The Builder takes a snapshot when building. `.exec
 | p, h1–h6 | Paragraphs and headings; retain usable block IDs, decode entities, collapse ordinary whitespace, and preserve br and nonbreaking spaces |
 | span, b/strong, i/em, u, s/del/strike | Full inline styles and combined font roles; fonts are not synthesized |
 | a | Passive HTTP/HTTPS/mailto links; relative links require an explicit HTTP(S) base; internal anchors report target loss separately |
-| img | Resolves the exact src through `.image(src, InlineImage)`; preserves source alt text; integer width/height values are converted from CSS px; a single dimension scales using the registered resource's aspect ratio |
+| img | Looks up the exact src through `.image(src, InlineImage)`. Keeps the registered baseline shift and uses the source alt text and enclosing link. The RC5 candidate also keeps the registered rotation. Integer width/height values use CSS px. A single dimension preserves the registered aspect ratio. |
 | ol/ul/li | Up to nine levels, positive starting numbers and mixed nesting; ordered children use the model's full dotted numbering. Complex items with multiple blocks require explicit degradation; unsupported structures fail |
 | Explicit Export4j list markers | When the first inline element is `span.marker[data-export4j-marker="1"][data-export4j-level]`, validates its plain-text marker and level 1–9. Simple level-one items retain the marker, numbering restarts and independent styles; the marker does not enter body text. Complex markers require explicit `LIST_MARKER` degradation into ordinary paragraphs containing the original marker, or DISCARD of the item's body. An ordinary `class="marker"` does not trigger recognition; invalid versions, empty or hidden markers, and nested marker elements are rejected |
 | table/thead/tbody/tfoot/tr/td/th | Positive colspan/rowspan, actual anchors and complete rectangular coverage; the first thead or consecutive leading rows made entirely of th become repeating headers; at least one body row is required |

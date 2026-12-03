@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.mirakyux.export4j.designer;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -85,9 +86,15 @@ class DesignerHistoryRestoreTest {
             var image = workspace.image("extra_image");
             assertNotEquals(original.get("resourceIdentity"), image.get("resourceIdentity"));
             assertEquals(fonts, image.get("fontIdentity"));
+            byte[] bold = DesignerService.resource("LiberationSans-Bold.ttf");
             var replacement = workspace.accept("resource", Map.of("kind", "font", "name", "Regular.ttf", "license", "Fixture license",
-                    "bytes", java.util.Base64.getEncoder().encodeToString(DesignerService.resource("LiberationSans-Bold.ttf"))));
+                    "bytes", java.util.Base64.getEncoder().encodeToString(bold)));
             assertNotEquals(fonts, replacement.get("fontIdentity"));
+            var download = workspace.client.send(HttpRequest.newBuilder(URI.create(workspace.server.origin() + "/api/font?name=Regular.ttf"))
+                    .header("X-Designer-Token", workspace.token).timeout(Duration.ofSeconds(10)).build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, download.statusCode());
+            assertArrayEquals(bold, download.body());
             assertEquals(fonts, workspace.restore(image).get("fontIdentity"));
             assertEquals(replacement.get("fontIdentity"), workspace.restore(replacement).get("fontIdentity"));
         }

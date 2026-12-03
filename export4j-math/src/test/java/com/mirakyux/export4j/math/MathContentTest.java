@@ -61,15 +61,17 @@ class MathContentTest {
 
     @Test void nativeFailureHasAnExplicitImageCandidateAndSeparateTargetReport() throws Exception {
         var result = MathContent.builder().fallbacks(List.of(MathContent.Fallback.IMAGE, MathContent.Fallback.TEXT)).build()
-                .read("Sum $\\sum_{i=1}^n i$ and editable $x^2$.");
+                .read("Fraction $\\dfrac{x}{y}$ and editable $x^2$.");
         assertEquals(2, result.formulas().size());
         assertEquals(1, result.docx().equations().size());
         assertEquals(List.of(new MathContent.Degradation(0, MathContent.Target.DOCX,
-                MathContent.Fallback.IMAGE, MathContent.Reason.UNSUPPORTED_FORMULA)), result.degradations());
+                MathContent.Fallback.IMAGE, MathContent.Reason.UNSUPPORTED_FORMULA,
+                new com.mirakyux.export4j.model.processing.ProcessingIssue.Location("", "", "math-content-0",
+                        List.of(), 9, 23))), result.degradations());
         var nativeBody = (Paragraph) result.docx().semantic().body().sections().getFirst().blocks().getFirst();
         assertEquals(1, nativeBody.images().size());
         assertTrue(nativeBody.images().getFirst().image().resource().pixelWidth() >= nativeBody.images().getFirst().image().width() * 4 - 1);
-        assertThrows(MathException.class, () -> MathContent.builder().build().read("$\\sum_{i=1}^n i$"));
+        assertThrows(MathException.class, () -> MathContent.builder().build().read("$\\dfrac{x}{y}$"));
     }
 
     @Test void textCandidateKeepsCompleteTexAndCannotHideUnknownHtml() throws Exception {
@@ -254,7 +256,9 @@ class MathContentTest {
         assertEquals(1, ((Paragraph) result.document().blocks().getFirst()).vectors().size());
         assertTrue(result.docx().equations().isEmpty());
         assertEquals(List.of(new MathContent.Degradation(0, MathContent.Target.DOCX,
-                MathContent.Fallback.IMAGE, MathContent.Reason.UNSUPPORTED_APPEARANCE)), result.degradations());
+                MathContent.Fallback.IMAGE, MathContent.Reason.UNSUPPORTED_APPEARANCE,
+                new com.mirakyux.export4j.model.processing.ProcessingIssue.Location("", "", "math-content-0",
+                        List.of(), 35, 38))), result.degradations());
         var bytes = new ByteArrayOutputStream();
         new DocxAdapter().writeMath(result.docx(), bytes);
         assertTrue(bytes.size() > 0);

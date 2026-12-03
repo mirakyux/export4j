@@ -125,29 +125,29 @@ final class HtmlCss {
             if (index == source.length()) { break; }
             int open = source.indexOf('{', index), close = open < 0 ? -1 : closingBrace(source, open);
             if (open < 0 || close < 0) {
-                unsupported(owner, "CSS_RULE", "CSS rule is not a balanced supported stylesheet rule"); return;
+                unsupported(owner, ImportFeature.CSS_RULE, "CSS rule is not a balanced supported stylesheet rule"); return;
             }
             String selectors = source.substring(index, open).trim();
             String body = source.substring(open + 1, close);
             if (selectors.toLowerCase(Locale.ROOT).startsWith("@media ")) {
                 boolean matches;
                 try { matches = media(selectors.substring(7).trim()); }
-                catch (IllegalArgumentException invalid) { unsupported(owner, "CSS_RULE", "CSS media query is outside the explicit offline environment"); index = close + 1; continue; }
+                catch (IllegalArgumentException invalid) { unsupported(owner, ImportFeature.CSS_RULE, "CSS media query is outside the explicit offline environment"); index = close + 1; continue; }
                 stylesheet(body, owner, active && matches, depth + 1);
             } else if (selectors.equalsIgnoreCase("@page")) {
                 if (active && importer.media == HtmlImporter.Media.PRINT) { page(body, owner); }
                 else { pageSyntax(body, owner); }
-            } else if (selectors.startsWith("@") || body.contains("{")) { unsupported(owner, "CSS_RULE", "CSS at-rule or nested selector has no supported mapping"); }
+            } else if (selectors.startsWith("@") || body.contains("{")) { unsupported(owner, ImportFeature.CSS_RULE, "CSS at-rule or nested selector has no supported mapping"); }
             else {
                 var declarations = declarations(body, owner, 0);
                 List<String> selectorValues;
                 try { selectorValues = CssSelector.split(selectors); }
-                catch (IllegalArgumentException invalid) { unsupported(owner, "CSS_SELECTOR", "CSS selector list is unbalanced"); index = close + 1; continue; }
+                catch (IllegalArgumentException invalid) { unsupported(owner, ImportFeature.CSS_SELECTOR, "CSS selector list is unbalanced"); index = close + 1; continue; }
                 for (var selectorValue : selectorValues) {
                     CssSelector selector;
                     try { selector = CssSelector.compile(selectorValue); }
                     catch (IllegalArgumentException invalid) {
-                        unsupported(owner, "CSS_SELECTOR", "CSS selector is outside the bounded static selector grammar"); continue;
+                        unsupported(owner, ImportFeature.CSS_SELECTOR, "CSS selector is outside the bounded static selector grammar"); continue;
                     }
                     int specificity = selector.specificity();
                     if (rules.size() >= state.limits.maxNodes()) { throw new IllegalArgumentException("CSS rule budget exceeded"); }
@@ -232,7 +232,7 @@ final class HtmlCss {
         for (var item : source.split(";", -1)) {
             if (item.isBlank()) { continue; }
             int colon = item.indexOf(':');
-            if (colon < 1) { unsupported(owner, "CSS_DECLARATION", "CSS declaration is malformed"); continue; }
+            if (colon < 1) { unsupported(owner, ImportFeature.CSS_DECLARATION, "CSS declaration is malformed"); continue; }
             String name = item.substring(0, colon).trim().toLowerCase(Locale.ROOT);
             String value = item.substring(colon + 1).trim(); boolean important = value.matches("(?is).*\\s*!important\\s*$");
             if (important) { value = value.replaceFirst("(?is)\\s*!important\\s*$", "").trim(); }
@@ -240,11 +240,11 @@ final class HtmlCss {
             if (Set.of("margin", "padding", "gap", "flex", "grid-column", "grid-row").contains(name)) {
                 List<Map.Entry<String, String>> expanded;
                 try { expanded = expand(name, value); }
-                catch (IllegalArgumentException invalid) { unsupported(owner, "CSS_VALUE", "CSS shorthand has no supported finite expansion"); continue; }
+                catch (IllegalArgumentException invalid) { unsupported(owner, ImportFeature.CSS_VALUE, "CSS shorthand has no supported finite expansion"); continue; }
                 for (var entry : expanded) { add(result, entry.getKey(), entry.getValue(), important, specificity); }
                 continue;
             }
-            if (!PROPERTIES.contains(name) && !CssBoxStyle.PROPERTIES.contains(name)) { unsupported(owner, "CSS_PROPERTY", "CSS property has no supported mapping"); continue; }
+            if (!PROPERTIES.contains(name) && !CssBoxStyle.PROPERTIES.contains(name)) { unsupported(owner, ImportFeature.CSS_PROPERTY, "CSS property has no supported mapping"); continue; }
             add(result, name, value, important, specificity);
         }
         return result;
@@ -254,18 +254,23 @@ final class HtmlCss {
         if (Set.of("margin-top", "margin-bottom", "margin-left", "text-indent").contains(declaration.name())) { value.geometryExplicit = true; }
         if (Set.of("span", "a", "strong", "b", "em", "i", "u", "s", "del", "strike", "img", "br", "code").contains(owner.normalName())
                 && Set.of("line-height", "text-align", "margin-top", "margin-bottom", "margin-left", "text-indent").contains(declaration.name())) {
-            unsupported(owner, "CSS_CONTEXT", "CSS paragraph geometry on an inline element has no model mapping"); return;
+            unsupported(owner, ImportFeature.CSS_CONTEXT, "CSS paragraph geometry on an inline element has no model mapping"); return;
         }
         try {
             if (CssBoxStyle.PROPERTIES.contains(declaration.name())) {
                 CssBoxStyle.validate(declaration.name(), text);
-                if (owner.normalName().equals("html")) { unsupported(owner, "CSS_CONTEXT", "root HTML box geometry has no document model mapping; style the body or an explicit container"); return; }
-                boolean inline = Set.of("span", "a", "strong", "b", "em", "i", "u", "s", "del", "strike", "img", "br", "code").contains(owner.normalName());
-                if (inline && !(owner.normalName().equals("img") && Set.of("width", "height").contains(declaration.name()) && !CssBoxStyle.dimension(text, true).percent())
-                        || Set.of("td", "th", "tr", "thead", "tbody", "tfoot", "col", "colgroup").contains(owner.normalName())) {
-                    unsupported(owner, "CSS_CONTEXT", "CSS box declaration has no layout mapping on this inline/table structural element"); return;
+                boolean imageExtent = owner.normalName().equals("img") && Set.of("width", "height").contains(declaration.name());
+                if (imageExtent && !text.equals("auto") && CssBoxStyle.dimension(text, false).value() == 0) {
+                    unsupported(owner, ImportFeature.CSS_VALUE, "inline image dimensions must be positive");
+                    return;
                 }
-                if (importer.layout == null && !owner.normalName().equals("img")) { unsupported(owner, "CSS_CONTEXT", "CSS box geometry requires the explicit layout import mode"); return; }
+                if (owner.normalName().equals("html")) { unsupported(owner, ImportFeature.CSS_CONTEXT, "root HTML box geometry has no document model mapping; style the body or an explicit container"); return; }
+                boolean inline = Set.of("span", "a", "strong", "b", "em", "i", "u", "s", "del", "strike", "img", "br", "code").contains(owner.normalName());
+                if (inline && !(imageExtent && !CssBoxStyle.dimension(text, true).percent())
+                        || Set.of("td", "th", "tr", "thead", "tbody", "tfoot", "col", "colgroup").contains(owner.normalName())) {
+                    unsupported(owner, ImportFeature.CSS_CONTEXT, "CSS box declaration has no layout mapping on this inline/table structural element"); return;
+                }
+                if (importer.layout == null && !owner.normalName().equals("img")) { unsupported(owner, ImportFeature.CSS_CONTEXT, "CSS box geometry requires the explicit layout import mode"); return; }
                 value.box.put(declaration.name(), text); return;
             }
             switch (declaration.name()) {
@@ -280,7 +285,7 @@ final class HtmlCss {
                 case "font-style" -> { if (!Set.of("normal", "italic").contains(text)) { throw new IllegalArgumentException(); } value.italic = text.equals("italic"); value.roleItalic = false; value.explicitFontStyle = true; }
                 case "font-family" -> {
                     String family = text.replaceAll("^['\"]|['\"]$", "");
-                    var roles = importer.families.get(family); if (roles == null) { unsupported(owner, "CSS_FONT_FAMILY", "CSS family is not explicitly mapped to a font role"); }
+                    var roles = importer.families.get(family); if (roles == null) { unsupported(owner, ImportFeature.CSS_FONT_FAMILY, "CSS family is not explicitly mapped to a font role"); }
                     else { value.roles = roles; value.explicitRoles = true; value.ambiguousRoles = false; }
                 }
                 case "color" -> { value.color = color(text); value.explicitColor = true; }
@@ -303,10 +308,10 @@ final class HtmlCss {
                     if (text.equals("none")) { value.hidden = true; }
                     else if (Set.of("block", "inline").contains(text)) {
                         boolean inline = Set.of("span", "a", "strong", "b", "em", "i", "u", "s", "del", "strike", "img", "br", "code").contains(owner.normalName());
-                        if (inline != text.equals("inline") || Set.of("table", "td", "th", "tr", "thead", "tbody", "tfoot", "col", "colgroup").contains(owner.normalName())) { unsupported(owner, "CSS_CONTEXT", "changing inline, block or table formatting has no supported mapping"); }
+                        if (inline != text.equals("inline") || Set.of("table", "td", "th", "tr", "thead", "tbody", "tfoot", "col", "colgroup").contains(owner.normalName())) { unsupported(owner, ImportFeature.CSS_CONTEXT, "changing inline, block or table formatting has no supported mapping"); }
                     }
                     else if (importer.layout != null && Set.of("flex", "grid").contains(text)) {
-                        if (!Set.of("body", "div", "section", "article", "main", "header", "footer", "nav", "aside").contains(owner.normalName())) { unsupported(owner, "CSS_CONTEXT", "flex/grid formatting requires an explicit block container"); }
+                        if (!Set.of("body", "div", "section", "article", "main", "header", "footer", "nav", "aside").contains(owner.normalName())) { unsupported(owner, ImportFeature.CSS_CONTEXT, "flex/grid formatting requires an explicit block container"); }
                         else { value.box.put("display", text); }
                     }
                     else { throw new IllegalArgumentException(); }
@@ -323,16 +328,16 @@ final class HtmlCss {
                 default -> throw new IllegalStateException("unrecognized supported CSS property");
             }
             if (importer.layout != null && Set.of("margin-top", "margin-bottom", "margin-left").contains(declaration.name())) { value.box.put(declaration.name(), text); }
-        } catch (ProcessingException | ImportSupport.UnavailableTreatment failure) { throw failure; }
-        catch (IllegalArgumentException invalid) { unsupported(owner, "CSS_VALUE", "CSS value has no supported semantic mapping"); }
+        } catch (ProcessingException | ImportSupport.UnavailableTreatment | ImportSupport.LimitExceeded failure) { throw failure; }
+        catch (IllegalArgumentException invalid) { unsupported(owner, ImportFeature.CSS_VALUE, "CSS value has no supported semantic mapping"); }
     }
-    private void unsupported(Element owner, String feature, String reason) {
+    private void unsupported(Element owner, ImportFeature feature, String reason) {
         state.unsupported(feature, HtmlImportMapper.location(owner, "", List.of()), reason, List.of("CSS_DECLARATION_OR_RULE_REMOVED"), Treatment.DEGRADE, Treatment.DISCARD);
     }
     private void spacing(Element owner, double margin) {
         if (margin != 0) {
             if (importer.layout != null && owner.parent() != null && Set.of("flex", "grid").contains(get(owner.parent()).box.getOrDefault("display", "block"))) { return; }
-            state.unsupported("CSS_SPACING", HtmlImportMapper.location(owner, "", List.of()),
+            state.unsupported(ImportFeature.CSS_SPACING, HtmlImportMapper.location(owner, "", List.of()),
                     "CSS margin collapse becomes additive model paragraph spacing", List.of("SPACING_SEMANTICS_CHANGED"), Treatment.DEGRADE);
         }
     }
@@ -412,21 +417,21 @@ final class HtmlCss {
     private void pageSyntax(String source, Element owner) { page(source, owner, false); }
     private void page(String source, Element owner) { page(source, owner, true); }
     private void page(String source, Element owner, boolean active) {
-        if (source.contains("{")) { unsupported(owner, "CSS_RULE", "page margin boxes have no supported mapping"); return; }
+        if (source.contains("{")) { unsupported(owner, ImportFeature.CSS_RULE, "page margin boxes have no supported mapping"); return; }
         for (var item : source.split(";", -1)) {
             if (item.isBlank()) { continue; } int colon = item.indexOf(':');
-            if (colon < 1) { unsupported(owner, "CSS_DECLARATION", "malformed page declaration"); continue; }
+            if (colon < 1) { unsupported(owner, ImportFeature.CSS_DECLARATION, "malformed page declaration"); continue; }
             String name = item.substring(0, colon).trim().toLowerCase(Locale.ROOT), value = item.substring(colon + 1).trim().toLowerCase(Locale.ROOT);
             boolean important = value.matches("(?is).*\\s*!important\\s*$"); value = value.replaceFirst("(?is)\\s*!important\\s*$", "").trim();
             List<Map.Entry<String, String>> values;
             try {
                 if (name.equals("margin")) { values = expand(name, value); }
                 else if (Set.of("margin-top", "margin-right", "margin-bottom", "margin-left", "size").contains(name)) { values = List.of(Map.entry(name, value)); }
-                else { unsupported(owner, "CSS_PROPERTY", "page declaration has no model mapping"); continue; }
+                else { unsupported(owner, ImportFeature.CSS_PROPERTY, "page declaration has no model mapping"); continue; }
                 for (var entry : values) {
                     if (entry.getKey().equals("size")) { pageSize(entry.getValue()); } else { nonnegative(length(entry.getValue())); }
                 }
-            } catch (IllegalArgumentException invalid) { unsupported(owner, "CSS_VALUE", "page size/margin has no supported point mapping"); continue; }
+            } catch (IllegalArgumentException invalid) { unsupported(owner, ImportFeature.CSS_VALUE, "page size/margin has no supported point mapping"); continue; }
             for (var entry : values) { var declaration = new ArrayList<Declaration>(); add(declaration, entry.getKey(), entry.getValue(), important, 0); if (active) { select(pageDeclarations, declaration.getFirst()); } }
         }
     }

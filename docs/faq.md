@@ -22,9 +22,7 @@ See the [runtime architecture](en/architecture.md) and [designer guide](en/desig
 
 ## How do I generate my first PDF in Java?
 
-Import the `com.mirakyux.export4j:export4j-bom` BOM, then add `export4j-components` and `export4j-backend-pdf`.
-The [README getting started section](../README.md#getting-started) and [complete Java example](../README.md#java-example) show the Maven/Gradle dependencies, explicit font loading and PDF output.
-The current release candidate is `0.1.0-rc.4`. APIs may change before the stable release. [RC4 release](https://github.com/mirakyux/export4j/releases/tag/v0.1.0-rc.4)
+Add `com.mirakyux.export4j:export4j-starter:0.1.0-rc.4` from Maven Central. Manage the `Export4j` instance with try-with-resources and call `export.text(...).pdf(path)`. The quick start has the complete Java example and Maven and Gradle snippets. [Quick start](../README.md#getting-started) · [Version status](en/current-status.md)
 
 For an existing runnable project, follow [AuthoringExample](../examples/src/main/java/com/mirakyux/export4j/examples/AuthoringExample.java).
 

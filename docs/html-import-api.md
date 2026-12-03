@@ -4,13 +4,18 @@
 
 MinerU 等 Markdown 与原始 HTML 表格混合输入，可由调用方先显式转换成 HTML，再从此入口严格导入；本地图片登记、合并表格列宽、图注分页及数学边界见[文献 PDF 接入](literature-pdf-integration.md)。
 
+RC5 候选版中，使用 `ContentImporter` 或 Starter 解析 HTML 公式时，一对 `$` 必须位于同一段 HTML 文本中。可以写 `<strong>$x$</strong>`。若两个段落紧邻，如 `<p>Price $5</p><p>$x$</p>`，第一段保留价格，第二段含一个公式。
+
+RC5 候选版通过 `ImportFeature` 枚举选择导入规则。RC4 使用对应名称，例如 `"BLOCK_QUOTE"`。
+
 ```java
 import com.mirakyux.export4j.adapter.web.HtmlImporter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.model.edit.DocumentEditor;
 import com.mirakyux.export4j.model.processing.ProcessingPolicy;
 
 var policy = ProcessingPolicy.builder()
-        .feature("BLOCK_QUOTE", ProcessingPolicy.Action.WARN,
+        .feature(ImportFeature.BLOCK_QUOTE, ProcessingPolicy.Action.WARN,
                 ProcessingPolicy.Treatment.DEGRADE)
         .build();
 var prepared = HtmlImporter.builder().policy(policy).build()
@@ -32,7 +37,7 @@ var actualLosses = imported.report().losses();
 | p、h1～h6 | 段落／标题；保留可用块 ID、解码实体、折叠普通空白、保留 br 与不换行空格 |
 | span、b／strong、i／em、u、s／del／strike | 完整行内样式及组合字体角色，不合成字体 |
 | a | 被动 HTTP／HTTPS／mailto；相对链接需要显式 HTTP(S) base，内部锚点另报目标损失 |
-| img | 按精确 src 从 `.image(src, InlineImage)` 获取；源 alt 保留，整数 width／height 按 CSS px 换算，单一尺寸按登记资源比例缩放 |
+| img | 按精确 src 从 `.image(src, InlineImage)` 获取，采用源 alt 和所在链接，保留登记的基线偏移。RC5 候选版也保留登记的旋转角度。整数 width／height 按 CSS px 换算，单一尺寸按登记资源比例缩放 |
 | ol／ul／li | 最多九层，正整数起始编号及混合嵌套；有序子级使用模型完整点分编号。复杂多块条目需明确降级；无法支持的结构失败 |
 | Export4j 显式列表标记 | 首个行内元素为 `span.marker[data-export4j-marker="1"][data-export4j-level]` 时，验证纯文字标记与 1～9 层级。一级简单条目保留标记、编号重启及独立样式，标记不进入正文；复杂标记按 `LIST_MARKER` 显式降级为含原标记的普通段落，或 DISCARD 条目正文。普通 `class="marker"` 不触发识别；非法版本、空标记、隐藏标记或嵌套标记元素拒绝 |
 | table／thead／tbody／tfoot／tr／td／th | 正整数 colspan／rowspan、真实锚点及完整矩形覆盖；首个 thead 或连续全 th 前缀成为重复表头；至少一行正文 |

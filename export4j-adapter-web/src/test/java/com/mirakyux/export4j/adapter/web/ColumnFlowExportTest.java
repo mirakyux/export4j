@@ -36,7 +36,7 @@ class ColumnFlowExportTest {
         return new SectionedDocument(source.metadata(), List.of(new Section("document", source.pageSettings(), source.blocks(), 0)));
     }
     private static ProcessingPolicy degrade(ProcessingPolicy.Action action) {
-        return ProcessingPolicy.builder().feature("COLUMN_FLOW", action, ProcessingPolicy.Treatment.DEGRADE).build();
+        return ProcessingPolicy.builder().feature(ExportFeature.COLUMN_FLOW.name(), action, ProcessingPolicy.Treatment.DEGRADE).build();
     }
 
     @Test void oldExportPoliciesAndStrictConversionRejectColumnsBeforeWritingAnyBytes() throws Exception {
@@ -86,7 +86,7 @@ class ColumnFlowExportTest {
         for (var target : List.of(new HtmlAdapter().conversionTarget(), new MarkdownAdapter().conversionTarget())) {
             for (var treatment : List.of(ProcessingPolicy.Treatment.DISCARD, ProcessingPolicy.Treatment.PRESERVE,
                     ProcessingPolicy.Treatment.SKIP_BLOCK)) {
-                var policy = ProcessingPolicy.builder().feature("COLUMN_FLOW", ProcessingPolicy.Action.IGNORE, treatment).build();
+                var policy = ProcessingPolicy.builder().feature(ExportFeature.COLUMN_FLOW.name(), ProcessingPolicy.Action.IGNORE, treatment).build();
                 assertThrows(IllegalArgumentException.class, () -> target.writer().write(sections(), List.of(), policy, output));
                 assertEquals("existing", output.toString(StandardCharsets.UTF_8));
             }

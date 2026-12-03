@@ -149,10 +149,16 @@ final class OperationFonts {
     void content(MathContent.Builder builder) {
         familyRoles.forEach((family, names) -> builder.fontFamily(family, names.get(0), names.get(1), names.get(2), names.get(3)));
     }
-    DocumentEngine.Builder engine() {
-        var builder = DocumentEngine.builder(FontGroup.strict(regular()));
-        roles.forEach((role, faces) -> { if (!role.isEmpty()) { builder.fontRole(role, FontGroup.strict(faces)); } });
+    DocumentEngine.Builder engine(int missingGlyphPlaceholder) {
+        var builder = DocumentEngine.builder(group(regular(), missingGlyphPlaceholder));
+        roles.forEach((role, faces) -> {
+            if (!role.isEmpty()) { builder.fontRole(role, group(faces, missingGlyphPlaceholder)); }
+        });
         return builder;
+    }
+
+    private static FontGroup group(List<FontFace> faces, int missingGlyphPlaceholder) {
+        return missingGlyphPlaceholder == 0 ? FontGroup.strict(faces) : FontGroup.placeholder(faces, missingGlyphPlaceholder);
     }
     DocxAdapter.Builder word() {
         var builder = DocxAdapter.builder().defaultFonts(defaultWord).lineSpacing(DocxAdapter.LineSpacing.OBJECTS_AT_LEAST);

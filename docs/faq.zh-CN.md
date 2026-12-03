@@ -22,9 +22,7 @@ Export4j 要求 JDK 21；生成文档无需安装 Microsoft Office、启动浏�
 
 ## 如何通过 Java 生成第一份 PDF？
 
-先导入 `com.mirakyux.export4j:export4j-bom`，再添加 `export4j-components` 和 `export4j-backend-pdf`。
-[快速开始](../README.zh-CN.md#快速开始)与[完整 Java 示例](../README.zh-CN.md#java-使用示例)给出 Maven／Gradle 依赖、显式字体加载及 PDF 输出方法。
-当前发布候选版为 `0.1.0-rc.4`。API 在稳定版前仍可能调整。[RC4 发布页](https://github.com/mirakyux/export4j/releases/tag/v0.1.0-rc.4)
+从 Maven Central 添加 `com.mirakyux.export4j:export4j-starter:0.1.0-rc.4`。用 try-with-resources 管理 `Export4j` 实例，通过 `export.text(...).pdf(path)` 生成 PDF。快速开始提供完整 Java 示例和 Maven／Gradle 依赖配置。[快速开始](../README.zh-CN.md#快速开始) · [版本状态](current-status.md)
 
 需要现成的可运行工程时，参阅 [AuthoringExample](../examples/src/main/java/com/mirakyux/export4j/examples/AuthoringExample.java)。
 

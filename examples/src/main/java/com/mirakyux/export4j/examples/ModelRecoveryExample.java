@@ -9,6 +9,7 @@ import com.mirakyux.export4j.adapter.template.XmlTemplateBundle;
 import com.mirakyux.export4j.adapter.template.XmlTemplateWriter;
 import com.mirakyux.export4j.adapter.web.HtmlAdapter;
 import com.mirakyux.export4j.adapter.web.HtmlImporter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.adapter.web.MarkdownAdapter;
 import com.mirakyux.export4j.adapter.web.MarkdownImporter;
 import com.mirakyux.export4j.backend.pdf.PdfBackend;
@@ -44,7 +45,7 @@ public final class ModelRecoveryExample {
     private static final ProcessingPolicy FALLBACK = ProcessingPolicy.builder()
             .defaultRule(ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DEGRADE)
             .feature("METADATA", ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DISCARD)
-            .feature("HTML_METADATA", ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DISCARD)
+            .feature(ImportFeature.HTML_METADATA, ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DISCARD)
             .feature("DOCUMENT_METADATA", ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DISCARD)
             .feature("ENCRYPTION_REMOVED", ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DEGRADE).build();
     private ModelRecoveryExample() { }

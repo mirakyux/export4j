@@ -74,6 +74,23 @@ class PdfAdapterTest {
         assertThrows(IllegalArgumentException.class, () -> input.pages(-1));
     }
 
+    @Test void blankPagesRetainTheirPhysicalIndexBetweenTextAndPerPageDiagnostics() throws IOException {
+        byte[] bytes;
+        try (var pdf = Loader.loadPDF(raw("/Span << /ActualText (logical) >> BDC\nBT /F1 12 Tf 20 50 Td (x) Tj ET\nEMC\n"))) {
+            var first = pdf.getPage(0);
+            pdf.addPage(new PDPage());
+            var last = new PDPage(first.getMediaBox());
+            last.setResources(first.getResources());
+            last.getCOSObject().setItem(COSName.CONTENTS, first.getCOSObject().getDictionaryObject(COSName.CONTENTS));
+            pdf.addPage(last);
+            bytes = saved(pdf);
+        }
+        var adapter = new PdfAdapter();
+        var result = adapter.read(adapter.input(bytes, ""));
+        assertEquals(List.of("x", "", "x"), result.pages().stream().map(page -> page.text().strip()).toList());
+        assertEquals(List.of(0, 2), result.diagnostics().stream().map(PdfAdapter.Diagnostic::pageIndex).toList());
+    }
+
     @Test void copiesOrderedAndDeliberatelyRepeatedPages() throws IOException {
         var adapter = new PdfAdapter();
         var input = adapter.input(pages("FIRST", "SECOND", "THIRD"), "");

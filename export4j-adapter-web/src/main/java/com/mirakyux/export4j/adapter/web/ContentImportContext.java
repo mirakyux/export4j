@@ -8,6 +8,7 @@ import com.mirakyux.export4j.model.InlineText;
 import com.mirakyux.export4j.model.InlineVector;
 import com.mirakyux.export4j.model.SourceContentParser;
 import com.mirakyux.export4j.model.TextAppearance;
+import com.mirakyux.export4j.model.processing.ProcessingIssue;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -113,7 +114,10 @@ final class ContentImportContext {
                         && (best == null || range.end() - range.start() < best.end() - best.start())) { best = range; }
             }
             if (best != null) {
-                if (best.direct()) { return new int[] {original(best.sourceStart() + start - best.start(), false), original(best.sourceStart() + end - best.start(), true)}; }
+                if (!best.rawLines().isEmpty()) {
+                    return new int[] {original(best.sourceOffset(start, budget), false),
+                            original(best.sourceOffset(end, budget), true)};
+                }
                 return new int[] {original(best.sourceStart(), false), original(best.sourceEnd(), true)};
             }
             // Implicit parser wrappers have no source anchor. Never report a generated HTML offset
@@ -205,7 +209,9 @@ final class ContentImportContext {
         int remainingSegments = Math.min(Math.min(budget.remainingSegments(), budget.remainingWork() - futureWork),
                 remaining.maxVisitedNodes() - vectorSegments - outputNodes - futureNodes);
         if (remainingSegments <= 0) { throw new IllegalArgumentException("content vector segment budget exceeded"); }
-        var vector = java.util.Objects.requireNonNull(processor.render(span.tex(), span.display(), style, remainingSegments), "formula result");
+        var location = new ProcessingIssue.Location("", "", namespace, List.of(), span.start(), span.end());
+        var vector = java.util.Objects.requireNonNull(processor.render(span.tex(), span.display(), style,
+                remainingSegments, location), "formula result");
         accountVector(vector);
         preparedVectors.merge(vector, 1, Integer::sum);
         return vector;

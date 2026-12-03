@@ -476,15 +476,15 @@ final class DesignerService {
     }
     static DocumentEngine engine(XmlTemplateBundle bundle) throws IOException { return engine(bundle, List.of()); }
     private static DocumentEngine engine(XmlTemplateBundle bundle, List<com.mirakyux.export4j.model.Note> notes) throws IOException {
-        var fonts = bundle.fonts();
+        var fonts = bundle.fontResources();
         if (!fonts.containsKey("Regular.ttf")) { throw new IOException("select a document font by importing it as Regular.ttf"); }
         var body = new ArrayList<com.mirakyux.export4j.font.FontFace>();
-        body.add(TrueTypeFontLoader.load(fonts.get("Regular.ttf")));
-        if (fonts.containsKey("Chinese.ttf")) { body.add(TrueTypeFontLoader.load(fonts.get("Chinese.ttf"))); }
+        body.add(TrueTypeFontLoader.load(fonts.get("Regular.ttf").bytes()));
+        if (fonts.containsKey("Chinese.ttf")) { body.add(TrueTypeFontLoader.load(fonts.get("Chinese.ttf").bytes())); }
         var builder = DocumentEngine.builder(FontGroup.strict(body)).notes(notes);
         if (fonts.containsKey("Bold.ttf")) {
             var bold = new ArrayList<com.mirakyux.export4j.font.FontFace>();
-            bold.add(TrueTypeFontLoader.load(fonts.get("Bold.ttf")));
+            bold.add(TrueTypeFontLoader.load(fonts.get("Bold.ttf").bytes()));
             if (body.size() == 2) { bold.add(body.get(1)); }
             builder.fontRole("bold", FontGroup.strict(bold));
         }

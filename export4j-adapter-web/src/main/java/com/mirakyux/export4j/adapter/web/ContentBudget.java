@@ -57,7 +57,7 @@ final class ContentBudget {
         @Override public void close() { closed = true; }
     }
     private static long add(long used, long count, long limit, String message) {
-        if (count < 0 || count > limit - used) { throw new IllegalArgumentException(message); }
+        if (count < 0 || count > limit - used) { throw new ImportSupport.LimitExceeded(message); }
         return used + count;
     }
 }

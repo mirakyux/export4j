@@ -17,8 +17,8 @@ final class WebConversionTargets {
         return new DocumentConversion.Target(format, (document, notes, policy, output) -> {
             var issues = new ArrayList<ProcessingIssue>();
             for (var note : notes) {
-                var rule = policy.resolve(format, "NOTES", "EXPORT");
-                var issue = new ProcessingIssue("EXPORT", "MODEL", format, "NOTES", "EXPORT",
+                var rule = policy.resolve(format, ExportFeature.NOTES.name(), "EXPORT");
+                var issue = new ProcessingIssue("EXPORT", "MODEL", format, ExportFeature.NOTES.name(), "EXPORT",
                         new ProcessingIssue.Location("", "BODY", note.paragraphId(), List.of(), -1, -1),
                         "note text has no Web export mapping", rule.action(), rule.treatment(), List.of("NOTE_TEXT_REMOVED"));
                 if (rule.action() == ProcessingPolicy.Action.ERROR) { throw new ProcessingException(issue); }

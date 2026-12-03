@@ -31,7 +31,7 @@ class NavigationLossTest {
             assertEquals("NAVIGATION", assertThrows(ProcessingException.class, () -> DocumentConversion.from(source(), List.of()).prepare(target)).issue().feature());
             byte[] warned = null;
             for (var action : List.of(ProcessingPolicy.Action.WARN, ProcessingPolicy.Action.IGNORE)) {
-                var policy = ProcessingPolicy.builder().feature("NAVIGATION", action, ProcessingPolicy.Treatment.DISCARD).build();
+                var policy = ProcessingPolicy.builder().feature(ExportFeature.NAVIGATION.name(), action, ProcessingPolicy.Treatment.DISCARD).build();
                 var prepared = DocumentConversion.from(source(), List.of()).policy(policy).prepare(target);
                 var bytes = new ByteArrayOutputStream(); var result = prepared.to(bytes);
                 assertEquals(prepared.preview().issues(), result.report().issues());
@@ -40,14 +40,14 @@ class NavigationLossTest {
                 if (warned == null) { warned = bytes.toByteArray(); } else { assertArrayEquals(warned, bytes.toByteArray()); }
                 assertEquals(source().navigation(), result.document().navigation());
             }
-            var wrong = ProcessingPolicy.builder().feature("NAVIGATION", ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DEGRADE).build();
+            var wrong = ProcessingPolicy.builder().feature(ExportFeature.NAVIGATION.name(), ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DEGRADE).build();
             assertThrows(IllegalArgumentException.class, () -> DocumentConversion.from(source(), List.of()).policy(wrong).prepare(target));
         }
         assertThrows(ExportException.class, () -> new HtmlAdapter().export(source()).to(new ByteArrayOutputStream()));
     }
     @Test void discardedNavigationStillConsumesSourceTextBudget() {
         var adapter = HtmlAdapter.builder().limits(ExportLimits.builder().maxCodePoints(12).build()).build();
-        var policy = ProcessingPolicy.builder().feature("NAVIGATION", ProcessingPolicy.Action.IGNORE, ProcessingPolicy.Treatment.DISCARD).build();
+        var policy = ProcessingPolicy.builder().feature(ExportFeature.NAVIGATION.name(), ProcessingPolicy.Action.IGNORE, ProcessingPolicy.Treatment.DISCARD).build();
         assertThrows(ExportException.class, () -> DocumentConversion.from(source(), List.of()).policy(policy).prepare(adapter.conversionTarget()));
     }
 }

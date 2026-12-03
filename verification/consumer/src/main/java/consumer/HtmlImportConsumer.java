@@ -5,6 +5,7 @@ import com.mirakyux.export4j.adapter.docx.DocxAdapter;
 import com.mirakyux.export4j.adapter.web.HtmlAdapter;
 import com.mirakyux.export4j.adapter.web.ExportPolicy;
 import com.mirakyux.export4j.adapter.web.HtmlImporter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.adapter.web.MarkdownAdapter;
 import com.mirakyux.export4j.adapter.web.UnsupportedAction;
 import com.mirakyux.export4j.backend.pdf.PdfBackend;
@@ -20,9 +21,10 @@ final class HtmlImportConsumer {
     static void verify(DocumentEngine engine, Path output) throws IOException {
         String source = "<h1>CALLER-HTML</h1><p id=p style='color:#123456'>TARGET-OLD <a href='https://example.org/html'>LINK-HTML</a></p>"
                 + "<table><tr><td>CALLER-CELL</td><td>2</td></tr></table><blockquote><p>CALLER-QUOTE</p></blockquote>";
-        var policy = ProcessingPolicy.builder().defaultRule(ProcessingPolicy.Action.IGNORE, ProcessingPolicy.Treatment.DEGRADE).build();
+        var policy = ProcessingPolicy.builder().feature(ImportFeature.BLOCK_QUOTE, ProcessingPolicy.Action.IGNORE, ProcessingPolicy.Treatment.DEGRADE).build();
         var prepared = HtmlImporter.builder().policy(policy).build().read(source).prepare(); var imported = prepared.execute();
-        if (imported.report().losses().size() != 1 || !imported.report().warnings().isEmpty()
+        if (imported.report().losses().size() != 1 || !imported.report().losses().getFirst().isFeature(ImportFeature.BLOCK_QUOTE)
+                || !imported.report().warnings().isEmpty()
                 || !prepared.preview().issues().equals(imported.report().issues())) { throw new IllegalStateException("isolated HTML loss report differs"); }
         var edited = DocumentEditor.edit(imported.document()).replaceText("TARGET-OLD", "TARGET-READY").execute().document();
         engine.export(edited).backend(new PdfBackend()).to(output.resolve("consumer-html-import.pdf"));

@@ -75,7 +75,9 @@ Local or nonpublic declaring types are supported when the JVM permits access to 
 
 Each binding reads and snapshots all bindable properties before template expansion, including properties not referenced by the template. Leaf values remain limited to nonnull strings, booleans, and the existing standard finite numbers. Dates, enums, arrays, Sets, unknown numeric types, and other objects are not automatically stringified or serialized. An unreferenced property containing such a value also fails; prepare supported values before binding. Map keys must still be Strings, and conditions and loops use the existing snapshotted structures.
 
-Objects, Maps, and Lists share the existing node, text, and depth budgets. Cycles report `INVALID_VALUE`; shared object references are allowed and charged for every occurrence. Cooperative execution checks surround property reads, but getters remain trusted application code rather than forcibly interruptible or sandboxed scripts. Do not mutate input concurrently before binding completes. The unified entry binds during output execution; compiling a template or creating a request does not read the object in advance.
+Objects, Maps, and Lists share the node, text, and depth budgets. A collection that exceeds the remaining node count raises `BUDGET_EXCEEDED` before traversal. Cycles report `INVALID_VALUE`. Each occurrence of a shared reference counts toward the budget.
+
+For snapshot failures, `BindingException.path()` identifies properties and zero-based list indexes. For example, `data.rows[1].source` refers to the second record’s `source` property. Map entries appear as `[*]` to keep their keys private. Cancellation and deadline checks surround each getter call. Getters run synchronously and should return promptly. The unified entry binds on each output execution. Keep the input stable while binding.
 
 ## Structural syntax
 

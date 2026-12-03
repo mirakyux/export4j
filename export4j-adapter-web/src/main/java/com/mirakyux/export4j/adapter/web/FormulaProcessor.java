@@ -3,6 +3,7 @@ package com.mirakyux.export4j.adapter.web;
 
 import com.mirakyux.export4j.model.InlineVector;
 import com.mirakyux.export4j.model.InlineStyle;
+import com.mirakyux.export4j.model.processing.ProcessingIssue;
 import java.util.Objects;
 
 /** Explicit, synchronous formula renderer. Implementations must check the remaining positive path
@@ -21,5 +22,13 @@ public interface FormulaProcessor {
     default InlineVector render(String tex, boolean display, InlineStyle style, int maxSegments) {
         Objects.requireNonNull(style, "style");
         return render(tex, display, style.fontSize(), style.rgb(), maxSegments);
+    }
+
+    /** Renders an occurrence in a source block. The location identifies its parser namespace and
+     * half-open UTF-16 range in the original input, including delimiters. */
+    default InlineVector render(String tex, boolean display, InlineStyle style, int maxSegments,
+            ProcessingIssue.Location location) {
+        Objects.requireNonNull(location, "location");
+        return render(tex, display, style, maxSegments);
     }
 }

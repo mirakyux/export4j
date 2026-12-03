@@ -14,6 +14,7 @@ import com.mirakyux.export4j.model.ExecutionContext;
 import com.mirakyux.export4j.model.InlineStyle;
 import com.mirakyux.export4j.model.InlineVector;
 import com.mirakyux.export4j.model.VectorResource;
+import com.mirakyux.export4j.model.processing.ProcessingReport;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +28,14 @@ import java.util.function.Consumer;
 public final class DocxMathContent {
     private DocxMathContent() { }
 
+    /** Editable Word equations and the source import's actual processing report. */
+    public record Result(DocxMathDocument document, ProcessingReport report) {
+        public Result {
+            Objects.requireNonNull(document, "document");
+            Objects.requireNonNull(report, "report");
+        }
+    }
+
     /** Compiles the entire source with native formulas and default import and math limits. */
     public static DocxMathDocument read(String source, ContentOptions.Format format) throws IOException {
         return read(source, format, MathOptions.DEFAULT, importer -> { });
@@ -36,9 +45,16 @@ public final class DocxMathContent {
      * callback configures the importer, including metadata, page settings, styles and resources.
      * The explicit format and native formula processor apply to this import. Callers can use
      * the enclosing {@link ExecutionContext} to control cancellation and deadlines.
+     * Use {@link #readResult} to retrieve issues when enabling a source processing policy.
      * @throws MathException if the native formula syntax or a formula limit is violated
      */
     public static DocxMathDocument read(String source, ContentOptions.Format format, MathOptions options,
+            Consumer<ContentImporter.Builder> configure) throws IOException {
+        return readResult(source, format, options, configure).document();
+    }
+
+    /** Compiles the native Word model and returns the actual source-import issues. */
+    public static Result readResult(String source, ContentOptions.Format format, MathOptions options,
             Consumer<ContentImporter.Builder> configure) throws IOException {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(format, "format");
@@ -51,9 +67,9 @@ public final class DocxMathContent {
         var importer = ContentImporter.builder().defaults(defaults).maxFormulaUtf16(options.maxSourceLength());
         configure.accept(importer);
         try {
-            var document = importer.formulaProcessor(capture).build().read(source)
-                    .options(ContentOptions.builder().format(format).build()).execute().document();
-            return NativeMathBinding.bind(document, capture.equations, true);
+            var result = importer.formulaProcessor(capture).build().read(source)
+                    .options(ContentOptions.builder().format(format).build()).execute();
+            return new Result(NativeMathBinding.bind(result.document(), capture.equations, true), result.report());
         } catch (FormulaSyntax.LimitExceededException failure) {
             throw new MathException(MathException.Reason.LIMIT_EXCEEDED, failure);
         }

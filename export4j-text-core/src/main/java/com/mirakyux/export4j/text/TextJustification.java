@@ -4,6 +4,7 @@ package com.mirakyux.export4j.text;
 import java.awt.font.TextHitInfo;
 import java.awt.font.TextLayout;
 import java.util.List;
+import java.util.function.IntToDoubleFunction;
 
 /** Precomputed horizontal expansion for physical-font outlines. Immutable and thread-safe.
  * Positions and available width are points relative to a shaped line; glyph shapes are never scaled.
@@ -21,10 +22,14 @@ public final class TextJustification {
         if (text.length() != layout.getCharacterCount() || !Double.isFinite(available) || available < 0) {
             throw new IllegalArgumentException("invalid justification source or width");
         }
+        return of(text, layout.getAdvance(), available, boundary -> layout.getCaretInfo(TextHitInfo.trailing(boundary - 1))[0]);
+    }
+
+    static TextJustification of(String text, double advance, double available, IntToDoubleFunction caretX) {
         var gaps = LineBreakRules.expansionBoundaries(text).stream()
-                .map(boundary -> (double) layout.getCaretInfo(TextHitInfo.trailing(boundary - 1))[0])
-                .filter(x -> x > 0 && x < layout.getAdvance()).sorted().distinct().toList();
-        return new TextJustification(gaps, gaps.isEmpty() ? 0 : Math.max(0, available - layout.getAdvance()) / gaps.size());
+                .map(boundary -> caretX.applyAsDouble(boundary))
+                .filter(x -> x > 0 && x < advance).sorted().distinct().toList();
+        return new TextJustification(gaps, gaps.isEmpty() ? 0 : Math.max(0, available - advance) / gaps.size());
     }
 
     /** Extra displacement at a visual glyph/object origin, in points. */

@@ -77,6 +77,8 @@ public final class NativeFraction {
 | `Delimiter` | 开／闭／分隔字符、有序参数、增长与形状；`m:d`，可表达分段函数的单侧括号 |
 | `Function` | 函数名子树与参数，`m:func`；函数名本身可含上标 |
 | `LowerLimit`、`UpperLimit` | 基底和限位表达式，`m:limLow`／`m:limUpp` |
+| `Accent` | 单字符重音和基底。RC5 候选版读写 `m:acc`，缺省重音为组合扬抑符 |
+| `Bar` | 覆盖基底的上划线或下划线。RC5 候选版读写 `m:bar`，缺省位置为下方 |
 
 `Run` 使用有效 Unicode，拒绝控制字符及孤立代理项。样式为斜体、正体、粗体、粗斜体或普通文字。`fontSize=0` 继承宿主段落，否则单位为 pt，必须是半 pt 的倍数且不超过 144 pt；`rgb=0` 使用默认颜色，其他值为 24 位 RGB。
 

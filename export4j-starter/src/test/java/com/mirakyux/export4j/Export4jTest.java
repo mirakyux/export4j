@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.mirakyux.export4j;
 
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.font.FontFaceCache;
 import com.mirakyux.export4j.font.FontFace;
 import com.mirakyux.export4j.font.FontData;
@@ -8,6 +9,7 @@ import com.mirakyux.export4j.font.FontMetrics;
 import com.mirakyux.export4j.font.FontSource;
 import com.mirakyux.export4j.font.GlyphMetrics;
 import com.mirakyux.export4j.layout.core.DocumentLayoutException;
+import com.mirakyux.export4j.math.MathContent;
 import com.mirakyux.export4j.math.api.MathException;
 import com.mirakyux.export4j.model.ContentOptions;
 import com.mirakyux.export4j.model.Document;
@@ -17,6 +19,10 @@ import com.mirakyux.export4j.model.ExecutionException;
 import com.mirakyux.export4j.model.ExecutionOptions;
 import com.mirakyux.export4j.model.ImageResource;
 import com.mirakyux.export4j.model.InlineImage;
+import com.mirakyux.export4j.model.processing.ProcessingException;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy;
+import com.mirakyux.export4j.model.processing.ProcessingReport;
+import com.mirakyux.export4j.text.TextDiagnostic;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -58,6 +64,37 @@ class Export4jTest {
     private static final String M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
     private static final String DC = "http://purl.org/dc/elements/1.1/";
     @TempDir Path directory;
+
+    @Test void commonComparisonAndCircleCommandsRenderFromOriginalLatex() throws Exception {
+        try (var exporter = Export4j.builder(latin()).build()) {
+            String source = "Comparison $\\geqslant 1$, upper bound $\\leqslant 2$, "
+                    + "temperature $95\\;^{\\circ}C$, and composition $f\\circ g$.\n\n"
+                    + "Symbols $\\square$, $\\varnothing$, and $\\mho$.";
+            var request = exporter.markdown(source);
+            var pdf = new ByteArrayOutputStream();
+            var pdfResult = request.pdf(pdf);
+            assertEquals(7, pdfResult.formulas());
+            assertTrue(pdfResult.degradations().isEmpty());
+            String text = pdfText(pdf.toByteArray());
+            assertTrue(text.contains("Comparison") && text.contains("temperature"));
+
+            var docx = new ByteArrayOutputStream();
+            var docxResult = request.docx(docx);
+            assertEquals(7, docxResult.formulas());
+            assertTrue(docxResult.degradations().isEmpty());
+            var document = documentXml(docx.toByteArray());
+            var equations = document.getElementsByTagNameNS(M, "oMath");
+            assertEquals(7, equations.getLength());
+            assertEquals("⩾1", equations.item(0).getTextContent());
+            assertEquals("⩽2", equations.item(1).getTextContent());
+            var degree = ((Element) equations.item(2)).getElementsByTagNameNS(M, "sup").item(0);
+            assertEquals("∘", degree.getTextContent());
+            assertEquals("f∘g", equations.item(3).getTextContent());
+            assertEquals("□", equations.item(4).getTextContent());
+            assertEquals("∅", equations.item(5).getTextContent());
+            assertEquals("℧", equations.item(6).getTextContent());
+        }
+    }
 
     @Test void oneFontDeclarationServesAllSourceFormatsAndBothOutputs() throws Exception {
         var chinese = FontFamily.of("LXGW WenKai TC", source("LXGWWenKaiTC-Regular.ttf"));
@@ -155,7 +192,8 @@ class Export4jTest {
         FontSource regular = cache -> { calls.incrementAndGet(); return source("LiberationSans-Regular.ttf").load(cache); };
         // Reusing a source in explicitly declared roles must not reopen it in the same operation.
         var family = FontFamily.builder("Liberation Sans", regular).bold(regular).italic(regular).boldItalic(regular).build();
-        try (var exporter = Export4j.builder(family).eastAsia(family).build()) {
+        try (var exporter = Export4j.builder(family).eastAsia(family)
+                .docxFormulaLayout(MathContent.DocxFormulaLayout.PREFLIGHT_WIDTH).build()) {
             exporter.markdown("**Body** $\\text{Body}$").pdf(new ByteArrayOutputStream());
             assertEquals(1, calls.get());
             assertEquals(1, exporter.cacheStats().loads());
@@ -182,6 +220,48 @@ class Export4jTest {
         }
     }
 
+    @Test void wordNativeEquationsUseTheWordGrammarAndExplicitWidthPreflightUsesOutlines() throws Exception {
+        try (var nativeWord = Export4j.builder(latin()).build();
+                var preflight = Export4j.builder(latin())
+                        .docxFormulaLayout(MathContent.DocxFormulaLayout.PREFLIGHT_WIDTH).build()) {
+            String markdown = "$\\textbf{CI}$ and $\\sum\\limits_{i=1}^n i$";
+            var bytes = new ByteArrayOutputStream();
+            var result = nativeWord.markdown(markdown).docx(bytes);
+            assertTrue(result.degradations().isEmpty());
+            var xml = documentXml(bytes.toByteArray());
+            assertEquals(2, xml.getElementsByTagNameNS(M, "oMath").getLength());
+            assertEquals("CI", xml.getElementsByTagNameNS(M, "oMath").item(0).getTextContent());
+            assertEquals(1, xml.getElementsByTagNameNS(M, "nary").getLength());
+            var rejected = new ByteArrayOutputStream();
+            assertThrows(MathException.class, () -> preflight.markdown(markdown).docx(rejected));
+            assertEquals(0, rejected.size());
+        }
+    }
+
+    @Test void formulaDegradationsIdentifyExpandedSourceAndOriginalUtf16Range() throws Exception {
+        String template = """
+                <document version="1" content-format="MARKDOWN" raw-html="true" formulas="true">
+                  <each items="items" as="item"><content id="abstract" source="item"/></each>
+                </document>
+                """;
+        String formula = "$\\unknown{x}$";
+        String first = "<p>😀 $x$ and " + formula + "</p>";
+        String second = "ok\r\n\r\n" + formula;
+        try (var exporter = Export4j.builder(latin()).formulaFallbacks(List.of(MathContent.Fallback.TEXT)).build()) {
+            var result = exporter.xml(template, Map.of("items", List.of(first, second))).docx(new ByteArrayOutputStream());
+            assertEquals(3, result.formulas());
+            var issues = result.degradations();
+            assertEquals(2, issues.size());
+            for (int i = 0; i < 2; i++) {
+                var location = issues.get(i).location();
+                assertEquals("abstract@" + i, location.blockId());
+                String original = i == 0 ? first : second;
+                assertEquals(formula, original.substring(location.startUtf16(), location.endUtf16()));
+                assertFalse(issues.get(i).toString().contains("unknown"));
+            }
+        }
+    }
+
     @Test void formulaTextByteSnapshotsArePreparedOncePerOperation() throws Exception {
         var snapshots = new AtomicInteger();
         FontSource source = cache -> {
@@ -192,7 +272,8 @@ class Export4jTest {
                 @Override public Optional<GlyphMetrics> glyph(int codePoint) { return delegate.glyph(codePoint); }
             };
         };
-        try (var exporter = Export4j.builder(FontFamily.of("Liberation Sans", source)).build()) {
+        try (var exporter = Export4j.builder(FontFamily.of("Liberation Sans", source))
+                .docxFormulaLayout(MathContent.DocxFormulaLayout.PREFLIGHT_WIDTH).build()) {
             exporter.markdown("$\\text{One}$ and $\\textrm{Two}$.").docx(new ByteArrayOutputStream());
             assertEquals(1, snapshots.get());
             exporter.markdown("$\\text{Three}$ and $\\textrm{Four}$.").docx(new ByteArrayOutputStream());
@@ -269,11 +350,11 @@ class Export4jTest {
     @Test void pdfOnlyDoesNotInheritNativeWordFormulaRestrictions() throws Exception {
         try (var exporter = Export4j.builder(latin()).build()) {
             var pdf = new ByteArrayOutputStream();
-            var result = exporter.markdown("Mean $\\bar{x}$.").pdf(pdf);
+            var result = exporter.markdown("Ratio $\\dfrac{x}{y}$.").pdf(pdf);
             assertEquals(1, result.formulas());
             assertTrue(result.degradations().isEmpty());
-            assertTrue(pdfText(pdf.toByteArray()).contains("Mean"));
-            assertThrows(MathException.class, () -> exporter.markdown("Mean $\\bar{x}$.").docx(new ByteArrayOutputStream()));
+            assertTrue(pdfText(pdf.toByteArray()).contains("Ratio"));
+            assertThrows(MathException.class, () -> exporter.markdown("Ratio $\\dfrac{x}{y}$.").docx(new ByteArrayOutputStream()));
         }
     }
 
@@ -378,6 +459,60 @@ class Export4jTest {
                     () -> exporter.markdown("![Missing](sample:local)").pdf(new ByteArrayOutputStream()));
             assertThrows(RuntimeException.class,
                     () -> exporter.html("<script>active()</script>").pdf(new ByteArrayOutputStream()));
+        }
+    }
+
+    @Test void importReportsReachTheSelectedOutputWithOriginalRanges() throws Exception {
+        var policy = ProcessingPolicy.builder()
+                .feature(ImportFeature.HTML_ELEMENT, ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DEGRADE)
+                .build();
+        var markdown = ContentOptions.builder().rawHtml(true).build();
+        String source = "Value $\\geqslant 1$.\n\n<custom-box>\n<p>Preserved</p>\n</custom-box>\n";
+        try (var strict = Export4j.builder(latin()).defaults(markdown).build();
+                var tolerant = Export4j.builder(latin()).defaults(markdown).processingPolicy(policy).build()) {
+            var target = directory.resolve("strict.pdf");
+            byte[] previous = {1, 2, 3};
+            Files.write(target, previous);
+            assertThrows(ProcessingException.class, () -> strict.markdown(source).pdf(target));
+            assertArrayEquals(previous, Files.readAllBytes(target));
+
+            var request = tolerant.markdown(source);
+            var pdf = new ByteArrayOutputStream();
+            var visual = request.pdf(pdf);
+            var docx = new ByteArrayOutputStream();
+            var nativeResult = request.docx(docx);
+            assertEquals(1, visual.formulas());
+            assertEquals(visual.report(), nativeResult.report());
+            assertEquals(ProcessingReport.Phase.ACTUAL, visual.report().phase());
+            var warning = visual.report().warnings().getFirst();
+            assertEquals("HTML_ELEMENT", warning.feature());
+            assertEquals(source.indexOf("<custom-box>"), warning.location().startUtf16());
+            assertTrue(pdfText(pdf.toByteArray()).contains("Preserved"));
+            assertEquals(1, documentXml(docx.toByteArray()).getElementsByTagNameNS(M, "oMath").getLength());
+        }
+    }
+
+    @Test void pdfGlyphPlaceholderAppliesToSourcesAndModelsAndReportsModelOffsets() throws Exception {
+        String text = "A\uD840\uDC00B";
+        var serif = FontFamily.of("Liberation Serif", source("LiberationSerif-Regular.ttf"));
+        try (var strict = Export4j.builder(latin()).build();
+                var tolerant = Export4j.builder(latin()).fontRole("body_serif", serif).missingGlyphPlaceholder('?').build()) {
+            assertThrows(DocumentLayoutException.class, () -> strict.text(text).pdf(new ByteArrayOutputStream()));
+            var fromHtml = tolerant.html("<p style=\"font-family:'body_serif'\">" + text + "</p>");
+            var model = Document.builder().paragraph(text).build();
+            var modelResult = tolerant.document(model).pdf(new ByteArrayOutputStream());
+            var htmlResult = fromHtml.pdf(new ByteArrayOutputStream());
+            for (var result : List.of(modelResult, htmlResult)) {
+                var replacement = result.layoutDiagnostics().stream().map(d -> d.diagnostic())
+                        .filter(d -> d.code() == TextDiagnostic.Code.MISSING_GLYPH_REPLACED).findFirst().orElseThrow();
+                assertEquals(0x20000, replacement.sourceCodePoint());
+                assertEquals('?', replacement.replacementCodePoint());
+                assertEquals(1, replacement.sourceStart());
+                assertEquals(3, replacement.sourceEnd());
+            }
+            var docx = new ByteArrayOutputStream();
+            assertTrue(fromHtml.docx(docx).layoutDiagnostics().isEmpty());
+            assertTrue(documentXml(docx.toByteArray()).getDocumentElement().getTextContent().contains(text));
         }
     }
 

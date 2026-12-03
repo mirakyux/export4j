@@ -52,6 +52,8 @@ class MathTextFontsTest {
                 "\\sqrt[\\text{年}]{\\text{年龄}}", "x_{\\text{年}}^{\\text{岁}}",
                 "\\left[\\frac{\\text{岁}}{x}\\right]", "\\overline{\\text{年}}",
                 "\\bar{\\text{年}}", "\\mathrm{\\text{年}}+\\mathit{\\text{岁}}",
+                "\\hat{\\text{年}}", "\\underline{\\vec{\\text{岁}}}", "^{\\text{年}}_2",
+                "\\begin{Vmatrix}\\text{年}\\end{Vmatrix}", "\\left\\|\\text{岁}\\right\\|",
                 "\\sum_{\\text{年}}^{n}x", "\\begin{pmatrix}\\text{年}&x\\\\y&\\text{岁}\\end{pmatrix}",
                 "\\begin{bmatrix}\\text{年}\\end{bmatrix}",
                 "\\begin{cases}\\text{年龄}&x>0\\\\\\text{年}&x<0\\end{cases}")) {

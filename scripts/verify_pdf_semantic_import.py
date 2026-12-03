@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Independent semantic order, editable OOXML/HTML/Markdown, image pixels and PDF rendering."""
+import argparse
 import base64
 import csv
 from html.parser import HTMLParser
@@ -80,8 +81,12 @@ def inline_anchor_outputs(directory):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--consumer-build-directory", type=Path)
+    args = parser.parse_args()
     sample = ROOT / "examples/build/pdf-semantic-import"
-    consumer = Path((ROOT / "build/verification/consumer-build-directory.txt").read_text().strip()) / "output"
+    build = args.consumer_build_directory or Path((ROOT / "build/verification/consumer-build-directory.txt").read_text().strip())
+    consumer = build / "output"
     original = PdfReader(sample / "source.pdf").pages[0].extract_text()
     require(all(value in original for value in ("RECOVERY TITLE", "BODY-RECOVERY", "NAME", "VALUE", "ALPHA", "42")), "PDF source fixture missing content")
     with ZipFile(sample / "recovered.docx") as package:

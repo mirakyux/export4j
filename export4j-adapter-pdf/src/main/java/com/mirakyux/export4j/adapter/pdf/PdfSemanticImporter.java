@@ -56,7 +56,6 @@ import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImage;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.RenderDestination;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 
 /** Conservative, task-confined PDF-to-model recovery. Reading order/paragraphs/headings are
@@ -135,19 +134,20 @@ public final class PdfSemanticImporter {
                 if (!snapshot.metadata().isEmpty() || document.getDocumentCatalog().getCOSObject().containsKey(COSName.METADATA)) { state.loss("DOCUMENT_METADATA", ProcessingPolicy.Treatment.DISCARD, "SOURCE_METADATA_NOT_RECOVERED", -1); }
                 for (var grid : tableGrids) { if (grid.page() >= document.getNumberOfPages()) { throw new PdfOperationException(PdfOperationException.Code.INVALID_SELECTION, 0, grid.page()); } }
                 var sections = new ArrayList<Section>();
-                for (int index = 0; index < document.getNumberOfPages(); index++) {
-                    ExecutionContext.checkpoint(); var page = document.getPage(index); var media = page.getMediaBox();
+                var pages = document.getPages().iterator();
+                for (int index = 0; pages.hasNext(); index++) {
+                    ExecutionContext.checkpoint(); var page = pages.next(); var media = page.getMediaBox();
                     boolean complexStructure = !forms.supported(page);
                     if (!viewSupported(page)) { state.loss("PDF_PAGE_VIEW", ProcessingPolicy.Treatment.SKIP_BLOCK, "PAGE_NOT_RECOVERED", index); continue; }
                     String resourceIssue = new PdfRasterResources(limits).check(page);
                     if (resourceIssue != null || complexStructure || layered) {
-                        var section = state.structure(document, index, resourceIssue, resolution);
+                        var section = state.structure(document, page, index, resourceIssue, resolution);
                         if (section != null) { sections.add(section); }
                         continue;
                     }
                     state.beginPage(); var recovery = new PageRecovery();
                     var glyphs = new ArrayList<Glyph>(); int pageIndex = index;
-                    var stripper = new PDFTextStripper() {
+                    var stripper = new PdfPageTextStripper(page) {
                         int formDepth;
                         double transformedSize;
                         PdfSemanticForms.Visibility visibility = PdfSemanticForms.Visibility.VISIBLE;
@@ -211,12 +211,12 @@ public final class PdfSemanticImporter {
                             } catch (IOException failure) { throw new UncheckedIOException(failure); }
                         }
                     };
-                    stripper.setStartPage(index + 1); stripper.setEndPage(index + 1); stripper.setSuppressDuplicateOverlappingText(false);
-                    try { stripper.getText(document); } catch (UncheckedIOException failure) { throw failure.getCause(); }
+                    stripper.setSuppressDuplicateOverlappingText(false);
+                    try { stripper.writeText(document, java.io.Writer.nullWriter()); } catch (UncheckedIOException failure) { throw failure.getCause(); }
                     var images = new Images(page, state, index, forms, recovery); images.processPage(page);
                     state.finishPage(recovery.supported);
                     if (!recovery.supported) {
-                        var section = state.structure(document, index, null, resolution);
+                        var section = state.structure(document, page, index, null, resolution);
                         if (section != null) { sections.add(section); }
                         continue;
                     }
@@ -275,7 +275,7 @@ public final class PdfSemanticImporter {
             if (rule.treatment() != treatment) { throw new IllegalArgumentException("unsupported PDF recovery treatment"); }
             if (issues.size() >= limits.maxObjects()) { throw new IllegalArgumentException("PDF recovery issue budget exceeded"); } issues.add(issue);
         }
-        Section structure(PDDocument document, int index, String resourceIssue, double resolution) throws IOException {
+        Section structure(PDDocument document, PDPage page, int index, String resourceIssue, double resolution) throws IOException {
             var treatment = strategy.resolve("MODEL", "PDF_STRUCTURE", "RECOVER_PDF").treatment();
             if (treatment != ProcessingPolicy.Treatment.DEGRADE) {
                 loss("PDF_STRUCTURE", ProcessingPolicy.Treatment.SKIP_BLOCK, "PAGE_NOT_RECOVERED", index); return null;
@@ -283,7 +283,7 @@ public final class PdfSemanticImporter {
             loss("PDF_STRUCTURE", ProcessingPolicy.Treatment.DEGRADE, "PAGE_BECOMES_FLOW_IMAGE_TEXT_VECTORS_AND_STRUCTURE_NOT_EDITABLE", index);
             // A policy cannot manufacture missing fonts, unsupported paint resources or appearances.
             if (resourceIssue != null) { throw new PdfOperationException(PdfOperationException.Code.UNSUPPORTED_FEATURE, 0, index); }
-            var page = document.getPage(index); var box = page.getMediaBox();
+            var box = page.getMediaBox();
             float scale = (float) (resolution / 72);
             long width = Math.max(1, (long) Math.floor(box.getWidth() * scale));
             long height = Math.max(1, (long) Math.floor(box.getHeight() * scale));

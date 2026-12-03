@@ -11,7 +11,7 @@ Export4j is an open-source **Java PDF generation and document export library** f
 
 Import supported PDF, DOCX, HTML and Markdown content, edit it, and convert between formats with explicit policies for incompatible features. Save reusable XML templates and reopen supported document models for further editing.
 
-**Release candidate `0.1.0-rc.4`** is available on Maven Central. APIs may change before the stable release. [Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.4) · [Release notes and RC3 migration](docs/en/releases/0.1.0-rc.4.md) · [Format limits](#formats-and-limitations)
+**Install `0.1.0-rc.4` from Maven Central.** APIs may change before the stable release. See the RC5 notes to test the local candidate. [Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.4) · [RC4 release and migration](docs/en/releases/0.1.0-rc.4.md) · [RC5 candidate notes](docs/en/releases/0.1.0-rc.5.md)
 
 ## Contents
 
@@ -43,11 +43,21 @@ Import supported PDF, DOCX, HTML and Markdown content, edit it, and convert betw
 | PDF security and standards | AES-256, selected PDF/A profiles, PDF/UA-1 and PAdES B/T/LT/LTA, with explicit keys, trust and validation evidence |
 | Large documents | Streaming tables, explicit replay for totals/references, optional disk-indexed PDF output, execution budgets, cancellation and atomic file writes |
 
-RC4 adds a unified PDF and DOCX entry point, direct XML binding from Maps, DTOs and records, per-block options, bounded font caches and optional formula parsing. [Current status](docs/en/current-status.md) · [API index](docs/en/README.md)
-
 ## Getting started
 
-Use **JDK 21**. The unified entry point needs one dependency. In Maven, add `com.mirakyux.export4j:export4j-starter:0.1.0-rc.4`.
+Use **JDK 21**. Add `export4j-starter` to export plain text, Markdown, HTML or XML templates to PDF and DOCX. Use `export4j-starter-pdf` to export an existing Java `Document` to PDF only, or `export4j-adapter-docx` to export it to DOCX only. [Dependency selection](docs/en/easy-export-api.md#select-dependencies-by-output-format)
+
+Maven:
+
+```xml
+<dependency>
+  <groupId>com.mirakyux.export4j</groupId>
+  <artifactId>export4j-starter</artifactId>
+  <version>0.1.0-rc.4</version>
+</dependency>
+```
+
+Gradle Kotlin DSL:
 
 ```kotlin
 repositories { mavenCentral() }
@@ -71,7 +81,7 @@ public class StarterExample {
 }
 ```
 
-The PDF example uses fonts installed on the machine and needs a font with the required glyphs. Supply an explicit font for repeatable PDF layout across machines. Ordinary DOCX declares font families so the reader can select the installed fonts. For an existing Java `Document`, `export4j-starter-pdf` and `export4j-adapter-docx` provide separate PDF and DOCX entry points. [Starter guide](docs/en/easy-export-api.md)
+The PDF example needs an installed font that covers the text. Configure explicit fonts for repeatable PDF layout across machines. DOCX declares font families for the reader to resolve. [Starter guide](docs/en/easy-export-api.md)
 
 ### Dependencies for the DocumentEngine example
 

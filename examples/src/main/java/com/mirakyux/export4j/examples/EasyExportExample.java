@@ -80,11 +80,11 @@ public final class EasyExportExample {
             requireResult(exporter.text(LITERAL).docx(output.resolve("text.docx")), 0);
 
             // A PDF-only formula must not be rejected by an unrelated DOCX support limit.
-            requireResult(exporter.markdown("VISUAL-ONLY $\\bar{x}$").pdf(output.resolve("visual-only.pdf")), 1);
+            requireResult(exporter.markdown("VISUAL-ONLY $\\dfrac{x}{y}$").pdf(output.resolve("visual-only.pdf")), 1);
             var protectedOutput = output.resolve("strict-native-rejection.bin");
             Files.writeString(protectedOutput, "old-target");
             try {
-                exporter.markdown("VISUAL-ONLY $\\bar{x}$").docx(protectedOutput);
+                exporter.markdown("VISUAL-ONLY $\\dfrac{x}{y}$").docx(protectedOutput);
                 throw new IllegalStateException("unsupported native mathematics was silently changed");
             } catch (MathException expected) {
                 if (expected.reason() != MathException.Reason.UNSUPPORTED_SYNTAX

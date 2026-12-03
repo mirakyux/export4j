@@ -52,9 +52,9 @@ engine.export(document).backend(new PdfBackend()).to(pdfPath);
 
 示例省略 import，路径和配置了显式中文字体的 `engine` 由调用方提供。需要页区或分节时，分别使用既有 `renderWithPageRegions`／`renderSections`。输出格式及拒绝／警告／忽略策略仍由各输出入口管理。
 
-`toBuilder().source(xml)` 替换主源，`fragment`／`image`／`font`／`license` 替换指定资源，`remove("images/logo.png")` 删除精确条目。原对象保持不变，字体数组入参和返回值均复制。`source()`、`fragments()`、`images()`、`fonts()`、`licenses()` 可供编辑器读取；不提供图形化编辑界面。
+`toBuilder().source(xml)` 替换主源，`fragment`／`image`／`font`／`license` 替换指定资源，`remove("images/logo.png")` 删除精确条目。编辑器可从 `fontResources()` 读取字体文件名和每项的 `byteSize()`。读取单个字体时，`readOnlyBuffer()` 提供独立游标，`bytes()` 返回一份可修改的副本。原有 `fonts()` 仍返回全部字体的字节副本。
 
-资源可用 `.image("logo", image)`、`.font("Regular.ttf", fontBytes)`、`.license("Font-OFL.txt", originalLicense)` 显式加入。字体是否允许分发由调用方核对，许可文本应随资源保留。加载可使用 `TrueTypeFontLoader.load(bundle.fonts().get("Regular.ttf"))`；其独立字体支持和嵌入权限检查继续生效，TTC／OTC 使用既有集合成员入口。打包字节成功不表示字体一定可用于输出。
+资源可用 `.image("logo", image)`、`.font("Regular.ttf", fontBytes)`、`.license("Font-OFL.txt", originalLicense)` 显式加入。字体是否允许分发由调用方核对，许可文本应随资源保留。加载已登记的独立字体可使用 `TrueTypeFontLoader.load(bundle.fontResources().get("Regular.ttf").bytes())`。加载器检查格式和嵌入权限，TTC／OTC 使用集合成员入口。
 
 `compile(configure)` 接受可信的 `Consumer<XmlTemplate.Builder>` 配置运行时默认值。这些配置、绑定数据、字体角色、回调和引擎对象不写进 ZIP；需要可移植的格式应写在已有 XML 语法中，否则重新打开时显式提供相同配置。
 

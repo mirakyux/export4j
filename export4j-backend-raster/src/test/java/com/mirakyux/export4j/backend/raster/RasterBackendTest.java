@@ -3,10 +3,12 @@ package com.mirakyux.export4j.backend.raster;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.util.List;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
@@ -23,6 +25,24 @@ import com.mirakyux.export4j.model.DocumentMetadata;
 import com.mirakyux.export4j.model.PageSize;
 
 class RasterBackendTest {
+    @Test void pngArchiveStopsWritingAfterTheBorrowedStreamFails() {
+        var disconnected = new IOException("disconnected");
+        class Disconnected extends OutputStream {
+            int bytes;
+            int failures;
+            @Override public void write(int value) throws IOException {
+                if (bytes == 16) { failures++; throw disconnected; }
+                bytes++;
+            }
+            @Override public void close() { throw new AssertionError("caller owns output"); }
+        }
+        var sink = new Disconnected();
+        var page = new DisplayPage(new PageSize(60, 40), List.of());
+        var document = new DisplayDocument(DocumentMetadata.EMPTY, List.of(page));
+        assertSame(disconnected, assertThrows(IOException.class, () -> new RasterBackend(72).write(document, sink)));
+        assertEquals(1, sink.failures);
+    }
+
     @Test void transformsClipsAlphaAndRestoresArePaintedAtExplicitDpi() throws IOException {
         var page = new DisplayPage(new PageSize(60, 40), List.of(new DrawCommand.Save(), new DrawCommand.Transform(AffineTransform.translation(10, 0)),
                 new DrawCommand.Clip(new Rect(0, 0, 10, 10)), new DrawCommand.FillRect(new Rect(0, 0, 30, 30), new RgbColor(1, 0, 0)), new DrawCommand.Restore(),

@@ -2,6 +2,7 @@
 package com.mirakyux.export4j.examples;
 
 import com.mirakyux.export4j.adapter.docx.DocxAdapter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.pdf.recovery.PdfRecoveryCodec;
 import com.mirakyux.export4j.adapter.template.XmlModelRecovery;
 import com.mirakyux.export4j.adapter.template.XmlTemplateBundle;
@@ -196,7 +197,7 @@ public final class NavigationRecoveryExample {
                 .feature("NOTES", action, ProcessingPolicy.Treatment.DISCARD)
                 .feature("METADATA", action, ProcessingPolicy.Treatment.DISCARD)
                 .feature("PAGE_NUMBERING", action, ProcessingPolicy.Treatment.DISCARD)
-                .feature("HTML_METADATA", action, ProcessingPolicy.Treatment.DISCARD).build();
+                .feature(ImportFeature.HTML_METADATA, action, ProcessingPolicy.Treatment.DISCARD).build();
     }
     private static DocumentTemplate.Rendered source() {
         var page = PageSettings.builder().size(420, 480).margins(28).build();

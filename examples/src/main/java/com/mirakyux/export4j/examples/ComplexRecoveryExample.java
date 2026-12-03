@@ -2,6 +2,7 @@
 package com.mirakyux.export4j.examples;
 
 import com.mirakyux.export4j.adapter.docx.DocxAdapter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.pdf.recovery.PdfRecoveryCodec;
 import com.mirakyux.export4j.adapter.template.XmlModelRecovery;
 import com.mirakyux.export4j.adapter.template.XmlTemplateBundle;
@@ -77,7 +78,7 @@ public final class ComplexRecoveryExample {
                 String expectedXml = XmlTemplateWriter.from(imported.document()).notes(imported.notes()).prepare().bundle().source();
                 require(expectedXml.equals(baseline.resources().orElseThrow().source()) && imported.notes().equals(baseline.notes()), "recovery contains richer source");
                 require(baseline.resources().orElseThrow().images().isEmpty(), "unregistered image survived current-file import");
-                require(baseline.report().issues().stream().anyMatch(issue -> issue.feature().equals("IMAGE_RESOURCE") && issue.stage().equals("IMPORT")), "image import loss missing");
+                require(baseline.report().issues().stream().anyMatch(issue -> issue.isFeature(ImportFeature.IMAGE_RESOURCE) && issue.stage().equals("IMPORT")), "image import loss missing");
             }
             var history = baseline.report().issues();
             // Three lossless XML control cycles must neither duplicate history nor reconstruct lost properties.

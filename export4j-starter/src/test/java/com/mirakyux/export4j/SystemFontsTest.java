@@ -53,7 +53,7 @@ class SystemFontsTest {
     @Test void docxDeclaresDefaultFamiliesAndNativeStylesWithNoInstalledFonts() throws Exception {
         try (var exporter = Export4j.systemBuilder(SystemFonts.linux(fonts)).build()) {
             var output = new ByteArrayOutputStream();
-            assertEquals(1, exporter.markdown("**Report** $x^2$").docx(output).formulas());
+            assertEquals(1, exporter.markdown("**Report** $\\text{Report}$").docx(output).formulas());
             String document = part(output, "word/document.xml");
             assertTrue(document.contains(">Report<"));
             assertTrue(document.contains("<m:oMath>") || document.contains("<m:oMath "), document);
@@ -65,7 +65,7 @@ class SystemFontsTest {
         }
     }
 
-    @Test void docxOpensOnlyTheRegularPhysicalSourcesWhenFormulaTextNeedsThem() throws Exception {
+    @Test void docxWidthPreflightOpensOnlyRegularPhysicalSourcesForFormulaText() throws Exception {
         var opens = new AtomicInteger();
         FontSource unavailable = cache -> {
             opens.incrementAndGet();
@@ -76,6 +76,7 @@ class SystemFontsTest {
         var complex = FontFamily.of("Report Complex", unavailable);
         var accent = FontFamily.builder("Report Accent", unavailable).bold(unavailable).build();
         try (var exporter = Export4j.builder(body).eastAsia(cjk).complexScript(complex).fontRole("accent", accent)
+                .docxFormulaLayout(MathContent.DocxFormulaLayout.PREFLIGHT_WIDTH)
                 .formulaFallbacks(List.of(MathContent.Fallback.TEXT)).build()) {
             var output = new ByteArrayOutputStream();
             exporter.html("<p style='font-family: accent'><strong>Report</strong></p>").docx(output);

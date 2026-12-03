@@ -228,6 +228,72 @@ class DocxMathTest {
         assertFalse(defaults.equals(settings));
     }
 
+    @Test void accentsAndBarsStayEditableAndKeepBaseStyle() throws IOException {
+        var appearance = new InlineStyle("bold", 16, 0x284460, 0, false, false);
+        var paragraph = Paragraph.mixed("p", List.of(new InlineText("\ufffc", appearance)), ParagraphFormat.of(18));
+        var expression = DocxMath.sequence(new DocxMath.Accent(run("x"), "\u0302"),
+                new DocxMath.Bar(run("yz"), DocxMath.BarPosition.ABOVE),
+                new DocxMath.Bar(run("w"), DocxMath.BarPosition.BELOW));
+        var source = document(List.of(paragraph), List.of(equation("marks", "p", 0,
+                DocxMathDocument.Placement.INLINE, expression)));
+        byte[] encoded = stripMetadata(write(source));
+        var root = xml(encoded);
+        var accent = (Element) root.getElementsByTagNameNS(M, "acc").item(0);
+        assertEquals("\u0302", ((Element) accent.getElementsByTagNameNS(M, "chr").item(0)).getAttributeNS(M, "val"));
+        assertEquals("x", accent.getElementsByTagNameNS(M, "e").item(0).getTextContent());
+        var bars = root.getElementsByTagNameNS(M, "bar");
+        assertEquals(2, bars.getLength());
+        var top = (Element) bars.item(0);
+        var bottom = (Element) bars.item(1);
+        assertEquals("top", ((Element) top.getElementsByTagNameNS(M, "pos").item(0)).getAttributeNS(M, "val"));
+        assertEquals("bot", ((Element) bottom.getElementsByTagNameNS(M, "pos").item(0)).getAttributeNS(M, "val"));
+        assertEquals("yz", top.getElementsByTagNameNS(M, "e").item(0).getTextContent());
+        assertEquals("w", bottom.getElementsByTagNameNS(M, "e").item(0).getTextContent());
+        assertEquals(0, root.getElementsByTagNameNS(DocxSemanticXml.W, "drawing").getLength());
+
+        var expected = DocxMath.sequence(
+                new DocxMath.Accent(new DocxMath.Run("x", DocxMath.Style.BOLD_ITALIC, 16, 0x284460), "\u0302"),
+                new DocxMath.Bar(new DocxMath.Run("yz", DocxMath.Style.BOLD_ITALIC, 16, 0x284460), DocxMath.BarPosition.ABOVE),
+                new DocxMath.Bar(new DocxMath.Run("w", DocxMath.Style.BOLD_ITALIC, 16, 0x284460), DocxMath.BarPosition.BELOW));
+        assertEquals(expected, read(encoded).document().equations().getFirst().expression());
+        byte[] defaults = mutate(encoded, document -> {
+            var accentProperties = document.getElementsByTagNameNS(M, "accPr").item(0);
+            accentProperties.getParentNode().removeChild(accentProperties);
+            var position = (Element) document.getElementsByTagNameNS(M, "pos").item(1);
+            position.removeAttributeNS(M, "val");
+        });
+        assertEquals(expected, read(defaults).document().equations().getFirst().expression());
+    }
+
+    @Test void accentsAndBarsEnforceModelAndOmmlBudgets() throws IOException {
+        var source = document(List.of(new Paragraph("p", "\ufffc", ParagraphFormat.of(12))), List.of(
+                equation("math", "p", 0, DocxMathDocument.Placement.INLINE,
+                        new DocxMath.Bar(new DocxMath.Accent(run("x"), "\u20d7"), DocxMath.BarPosition.BELOW))));
+        var exact = new DocxMathLimits(1, 3, 3, 1, 1);
+        var output = new ByteArrayOutputStream();
+        ADAPTER.writeMath(source, output, exact);
+        byte[] encoded = output.toByteArray();
+        assertEquals(source.equations(), ADAPTER.readMath(new ByteArrayInputStream(encoded),
+                DocxAdapter.Policy.STRICT, exact).document().equations());
+        for (var insufficient : List.of(new DocxMathLimits(1, 2, 3, 1, 1), new DocxMathLimits(1, 3, 2, 1, 1))) {
+            var untouched = new ByteArrayOutputStream();
+            untouched.write(7);
+            assertThrows(IOException.class, () -> ADAPTER.writeMath(source, untouched, insufficient));
+            assertEquals(List.of((byte) 7), bytes(untouched));
+            assertThrows(IOException.class, () -> ADAPTER.readMath(new ByteArrayInputStream(encoded),
+                    DocxAdapter.Policy.STRICT, insufficient));
+        }
+        for (var mutation : List.<Consumer<Element>>of(
+                root -> ((Element) root.getElementsByTagNameNS(M, "chr").item(0)).setAttributeNS(M, "m:val", ".."),
+                root -> ((Element) root.getElementsByTagNameNS(M, "chr").item(0)).removeAttributeNS(M, "val"),
+                root -> ((Element) root.getElementsByTagNameNS(M, "pos").item(0)).setAttributeNS(M, "m:val", "left"))) {
+            byte[] changed = mutate(encoded, mutation);
+            for (var policy : DocxAdapter.Policy.values()) {
+                assertThrows(IOException.class, () -> ADAPTER.readMath(new ByteArrayInputStream(changed), policy));
+            }
+        }
+    }
+
     @Test void wordControlFontOnlyNormalizesTheExplicitMathDefault() throws IOException {
         byte[] encoded = mutate(write(source()), root -> {
             var fraction = (Element) root.getElementsByTagNameNS(M, "f").item(0);

@@ -13,7 +13,7 @@ See the [FAQ](../faq.md) or [Chinese FAQ](../faq.zh-CN.md) for selection, runtim
 | Bind business objects to XML templates | [XML templates](xml-template-api.md) → [DTO/record binding rules](xml-template-api.md#java-objects) |
 | Inspect output or edit templates | [Examples](examples.md) → [Local designer](designer.md) |
 
-RC4 provides the unified entry point and single-format dependencies. If you are upgrading from RC3, check the dependency and import changes. [RC4 migration](releases/0.1.0-rc.4.md#upgrade-from-rc3)
+Install RC4 from Maven Central. To try the RC5 equation, import-policy, or diagnostic improvements, build the local candidate. [RC4 migration](releases/0.1.0-rc.4.md#upgrade-from-rc3) · [RC5 candidate notes](releases/0.1.0-rc.5.md)
 
 ## Read by task
 

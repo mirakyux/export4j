@@ -2,7 +2,7 @@
 
 `0.1.0-rc.4` is published to Maven Central with 29 libraries and the BOM. There is no stable release yet. Development builds default to `0.1.0-SNAPSHOT`.
 
-See the [RC4 notes](releases/0.1.0-rc.4.md) for changes, migration steps, and known limitations. The release workflow attaches `docs/releases/<version>.md` to the corresponding GitHub Release.
+RC5 has passed local candidate verification and is awaiting publication. For changes, migration steps, and verification results, see the [RC4 notes](releases/0.1.0-rc.4.md) or the [RC5 candidate notes](releases/0.1.0-rc.5.md). The release workflow includes `docs/releases/<version>.md` in the corresponding GitHub Release description.
 
 | Task | Read |
 | --- | --- |

@@ -15,7 +15,16 @@ import org.commonmark.renderer.html.HtmlRenderer;
 /** Internal CommonMark-to-supported-HTML bridge. Every emitted core node retains its original
  * source interval; raw HTML is validated later without removing unknown attributes or CSS. */
 final class MixedMarkdownRenderer {
-    record Range(int start, int end, int sourceStart, int sourceEnd, boolean direct) { }
+    record RawLine(int htmlEnd, int sourceEnd) { }
+    record Range(int start, int end, int sourceStart, int sourceEnd, List<RawLine> rawLines) {
+        int sourceOffset(int offset, ContentBudget budget) {
+            for (var line : rawLines) {
+                budget.work(1);
+                if (offset <= line.htmlEnd()) { return line.sourceEnd() - (line.htmlEnd() - offset); }
+            }
+            throw new IllegalArgumentException("HTML source offset outside raw node");
+        }
+    }
     record Result(String html, List<Range> ranges) { }
 
     private MixedMarkdownRenderer() { }
@@ -43,21 +52,44 @@ final class MixedMarkdownRenderer {
                             last = Math.max(last, span.getInputIndex() + span.getLength());
                         }
                         if (last < 0 || start == output.length()) { return; }
-                        boolean direct = (node instanceof HtmlInline || node instanceof HtmlBlock)
-                                && output.substring(start).equals(source.substring(first, last));
-                        ranges.add(new Range(start, output.length(), first, last, direct));
-                        if (!direct && (node instanceof HtmlInline || node instanceof HtmlBlock)) {
-                            String original = source.substring(first, last);
-                            int exact = output.indexOf(original, start);
-                            if (exact >= start && exact + original.length() <= output.length()) {
-                                ranges.add(new Range(exact, exact + original.length(), first, last, true));
-                            }
+                        String raw = switch (node) {
+                            case HtmlBlock block -> block.getLiteral();
+                            case HtmlInline inline -> inline.getLiteral();
+                            default -> "";
+                        };
+                        var exact = rawRange(node, raw, output, start, source, first, last, budget);
+                        if (exact != null) { ranges.add(exact); }
+                        if (exact == null || exact.start() != start || exact.end() != output.length()) {
+                            ranges.add(new Range(start, output.length(), first, last, List.of()));
                         }
                     }
                 });
         var renderer = builder.build();
         renderer.render(tree, bounded);
         return new Result(output.toString(), List.copyOf(ranges));
+    }
+
+    private static Range rawRange(Node node, String raw, StringBuilder output, int start,
+            String source, int sourceStart, int sourceEnd, ContentBudget budget) {
+        if (raw.isEmpty()) { return null; }
+        budget.work(output.length() - start);
+        int htmlStart = output.indexOf(raw, start);
+        if (htmlStart < 0) { return null; }
+        var lines = new ArrayList<RawLine>();
+        int cursor = 0;
+        // CommonMark joins source lines with LF. Confirm each span against the emitted literal
+        // so CRLF and removed Markdown indentation do not shift ranges within raw HTML.
+        for (var span : node.getSourceSpans()) {
+            if (!lines.isEmpty()) {
+                if (cursor >= raw.length() || raw.charAt(cursor++) != '\n') { return null; }
+            }
+            budget.work(1L + span.getLength());
+            if (!raw.regionMatches(cursor, source, span.getInputIndex(), span.getLength())) { return null; }
+            cursor += span.getLength();
+            lines.add(new RawLine(htmlStart + cursor, span.getInputIndex() + span.getLength()));
+        }
+        if (cursor != raw.length() || lines.isEmpty()) { return null; }
+        return new Range(htmlStart, htmlStart + cursor, sourceStart, sourceEnd, List.copyOf(lines));
     }
     private static void literalTables(Node tree, String source, ContentBudget budget) {
         var pending = new java.util.ArrayDeque<Node>(); pending.push(tree);

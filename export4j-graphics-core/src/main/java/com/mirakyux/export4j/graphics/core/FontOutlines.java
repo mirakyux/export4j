@@ -20,9 +20,18 @@ public final class FontOutlines {
     private FontOutlines() { }
 
     public static Font physicalFont(FontData data, double size) {
+        float points = pointSize(size);
+        return loadPhysicalFont(data).deriveFont(points);
+    }
+
+    static float pointSize(double size) {
         if (!Double.isFinite(size) || size <= 0 || size > Float.MAX_VALUE) { throw new IllegalArgumentException("invalid font size"); }
+        return (float) size;
+    }
+
+    static Font loadPhysicalFont(FontData data) {
         try {
-            return Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(data.bytes())).deriveFont((float) size);
+            return Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(data.bytes()));
         } catch (IOException | FontFormatException failure) {
             throw new IllegalArgumentException("physical font cannot be loaded", failure);
         }

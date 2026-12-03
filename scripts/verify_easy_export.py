@@ -117,7 +117,7 @@ def check_pdf(path, case, expected_formulas, expected_images):
         require(not logical and all(token in text for token in DOCUMENT_TOKENS),
                 "authored PDF document text was changed or reparsed")
     else:
-        require("VISUAL-ONLY" in text + logical and r"\bar{x}" in logical, "PDF-only formula was not rendered")
+        require("VISUAL-ONLY" in text + logical and r"\dfrac{x}{y}" in logical, "PDF-only formula was not rendered")
     if expected_formulas:
         require(operations["c"] > 0 and operations["f"] >= expected_formulas, "vector formula curves/fills missing")
     return {"pages": len(reader.pages), "embeddedFonts": sorted(fonts), "images": images,
@@ -232,7 +232,7 @@ def inspect(source, output, soffice, reader_cache):
                   "xml": ("EASY-EXPORT", "中英文正文", "中文单元格"),
                   "html": ("HTML-ENTRY", "中文正文", "bold text", "x^2", "Explicit resource."),
                   "text": ("TEXT-ENTRY", "中文", "**literal**", "<b>HTML</b>", "$x^2$"),
-                  "visual-only": ("VISUAL-ONLY", r"\bar{x}"),
+                  "visual-only": ("VISUAL-ONLY", r"\dfrac{x}{y}"),
                   "document": DOCUMENT_TOKENS}["xml" if case in OBJECT_CASES else case]
         for token in tokens:
             require(compact(token) in compact(renders[case]["text"]),

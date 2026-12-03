@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.mirakyux.export4j.math;
 
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.math.api.MathException;
 import com.mirakyux.export4j.math.api.MathOptions;
 
@@ -136,7 +137,7 @@ class MarkdownMathTest {
 
     @Test void importWarningsAndErrorsPointBackToOriginalSource() throws Exception {
         String source = "$x$ 😀 [label](relative)";
-        var policy = ProcessingPolicy.builder().feature("RELATIVE_LINK", ProcessingPolicy.Action.WARN,
+        var policy = ProcessingPolicy.builder().feature(ImportFeature.RELATIVE_LINK, ProcessingPolicy.Action.WARN,
                 ProcessingPolicy.Treatment.DEGRADE).build();
         var result = math.vector(source, importer -> importer.policy(policy));
         assertEquals(source.indexOf("[label]"), result.importReport().issues().getFirst().location().startUtf16());

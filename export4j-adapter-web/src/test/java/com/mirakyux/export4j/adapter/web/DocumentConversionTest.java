@@ -44,7 +44,7 @@ class DocumentConversionTest {
                     () -> DocumentConversion.from(source).prepare(target)).issue().feature());
             String previous = null;
             for (var action : List.of(Action.WARN, Action.IGNORE)) {
-                var policy = ProcessingPolicy.builder().defaultRule(Action.WARN, Treatment.DEGRADE).feature("ELEMENT_ROTATION", action, Treatment.DEGRADE).build();
+                var policy = ProcessingPolicy.builder().defaultRule(Action.WARN, Treatment.DEGRADE).feature(ExportFeature.ELEMENT_ROTATION.name(), action, Treatment.DEGRADE).build();
                 var prepared = DocumentConversion.from(source).policy(policy).prepare(target);
                 var output = new ByteArrayOutputStream(); var actual = prepared.to(output);
                 assertEquals(prepared.preview().issues(), actual.report().issues());
@@ -58,7 +58,7 @@ class DocumentConversionTest {
                 if (previous != null) { assertEquals(previous, output.toString(StandardCharsets.UTF_8)); }
                 previous = output.toString(StandardCharsets.UTF_8);
             }
-            var preserve = ProcessingPolicy.builder().feature("ELEMENT_ROTATION", Action.WARN, Treatment.PRESERVE).build();
+            var preserve = ProcessingPolicy.builder().feature(ExportFeature.ELEMENT_ROTATION.name(), Action.WARN, Treatment.PRESERVE).build();
             assertThrows(IllegalArgumentException.class, () -> DocumentConversion.from(source).policy(preserve).prepare(target));
         }
         assertEquals(90, ((Paragraph) source.blocks().getFirst()).format().rotation());
@@ -95,7 +95,7 @@ class DocumentConversionTest {
     @Test void sharedPolicyPriorityIsOperationThenFeatureThenFormatThenDefault() throws Exception {
         var policy = ProcessingPolicy.builder().defaultRule(Action.IGNORE, Treatment.DEGRADE)
                 .format("MARKDOWN", Action.WARN, Treatment.DEGRADE)
-                .feature("TEXT_STYLE", Action.ERROR, Treatment.DEGRADE).operation("EXPORT", Action.IGNORE, Treatment.DEGRADE).build();
+                .feature(ExportFeature.TEXT_STYLE.name(), Action.ERROR, Treatment.DEGRADE).operation("EXPORT", Action.IGNORE, Treatment.DEGRADE).build();
         var prepared = new HtmlImporter().conversion("<p style='color:red'>X</p>").policy(policy).prepare(new MarkdownAdapter().conversionTarget());
         var result = prepared.to(new ByteArrayOutputStream());
         assertEquals(Action.IGNORE, result.report().issues().getFirst().action()); assertTrue(result.report().warnings().isEmpty());
@@ -111,7 +111,7 @@ class DocumentConversionTest {
         var document = Document.builder().paragraph("p", "Body").build();
         var input = DocumentConversion.Input.of(document, new com.mirakyux.export4j.model.processing.ProcessingReport(com.mirakyux.export4j.model.processing.ProcessingReport.Phase.ACTUAL, List.of()));
         var note = new Note("n", "p", "Private note", Note.Kind.FOOTNOTE);
-        var policy = ProcessingPolicy.builder().feature("NOTES", Action.IGNORE, Treatment.DISCARD).build();
+        var policy = ProcessingPolicy.builder().feature(ExportFeature.NOTES.name(), Action.IGNORE, Treatment.DISCARD).build();
         var prepared = DocumentConversion.from(input.document(), List.of(note)).policy(policy).prepare(new HtmlAdapter().conversionTarget());
         var output = new ByteArrayOutputStream(); var result = prepared.to(output);
         assertEquals(1, result.report().losses().size()); assertEquals("NOTES", result.report().issues().getFirst().feature());

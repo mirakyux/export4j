@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -123,6 +124,42 @@ class DocumentTemplateObjectBindingTest {
         assertCode(DocumentTemplate.BindingException.Code.BUDGET_EXCEEDED,
                 () -> text("literal", new DocumentTemplate.Limits(1, 1, 1, 100, 8)).render(bean));
         assertEquals(0, calls.get());
+    }
+
+    @Test void oversizedListIsRejectedBeforeAccessingOrAllocatingForItsElements() {
+        record Batch(List<?> rows) { }
+        var rows = new AbstractList<String>() {
+            @Override public int size() { return 4; }
+            @Override public String get(int index) { throw new AssertionError("list must be rejected before traversal"); }
+        };
+        var template = text("literal", new DocumentTemplate.Limits(5, 1, 1, 100, 8));
+        var failure = assertCode(DocumentTemplate.BindingException.Code.BUDGET_EXCEEDED,
+                () -> template.render(new Batch(rows)));
+        assertEquals("data.rows", failure.path());
+        assertEquals("literal", template.render(new Batch(List.of(1, 2, 3))).paragraphs().getFirst().text());
+    }
+
+    @Test void snapshotFailuresIdentifyPropertiesAndListIndexesWhileRedactingMapKeysAndValues() {
+        record Row(Object source) { }
+        record Batch(List<Row> rows) { }
+        var template = text("literal");
+        for (Object unsupported : new Object[] {null, new String[] {"private-value"}}) {
+            var failure = assertCode(DocumentTemplate.BindingException.Code.TYPE_MISMATCH,
+                    () -> template.render(new Batch(List.of(new Row("ok"), new Row(unsupported)))));
+            assertEquals("data.rows[1].source", failure.path());
+            assertFalse(failure.getMessage().contains("private-value"));
+        }
+        var broken = new Object() {
+            public String getStatus() { throw new IllegalStateException("secret message"); }
+        };
+        var hidden = assertCode(DocumentTemplate.BindingException.Code.INVALID_VALUE,
+                () -> template.render(Map.of("private-key", List.of(broken))));
+        assertEquals("data[*][0].status", hidden.path());
+        assertFalse(hidden.getMessage().contains("private-key"));
+        assertFalse(hidden.getMessage().contains("secret message"));
+        assertNull(hidden.getCause());
+        assertEquals("data.status", assertCode(DocumentTemplate.BindingException.Code.INVALID_VALUE,
+                () -> template.render(broken)).path());
     }
 
     @Test void depthBudgetIsCheckedBeforeInvokingTheNextNestedGetter() {

@@ -2,7 +2,24 @@
 
 `export4j-math` 提供受限 TeX 转换和 Markdown 公式识别。使用端不用维护公式正则、Java2D 轮廓捕获或 TeX→OMML 转换器。该模块按需引入，核心模型、普通 Markdown 导入和输出后端不依赖公式库。
 
-公式模块自 `0.1.0-rc.4` 提供。需要同一源内容同时输出 PDF 与原生 Word 公式、混合 HTML 表格及逐目标降级时，使用[混合内容与跨格式公式](rich-content-api.md)的 `MathContent` 入口。
+公式模块自 `0.1.0-rc.4` 提供。下文标明的 RC5 公式子集属于本地候选版。发布版用法见 [RC4 说明](releases/0.1.0-rc.4.md)。
+
+## 从 Markdown 导出 PDF 和 Word
+
+引入 `com.mirakyux.export4j:export4j-starter` 后，`Export4j` 会识别 Markdown 中的公式。以下源文本可用于已发布的 RC4 及 RC5 候选版。PDF 生成矢量公式，DOCX 生成原生可编辑公式。
+
+```java
+import com.mirakyux.export4j.Export4j;
+import java.nio.file.Path;
+
+try (var export = Export4j.builder().build()) {
+    var document = export.markdown("The result is $x=\\frac{a+b}{c}$.");
+    document.pdf(Path.of("report.pdf"));
+    document.docx(Path.of("report.docx"));
+}
+```
+
+PDF 正文使用可用的本机字体。需要固定字体、混合 HTML 表格或逐目标降级时，见 [Starter 配置](easy-export-api.md)和[混合内容与跨格式公式](rich-content-api.md)。
 
 ## 引入与直接转换
 
@@ -78,24 +95,27 @@ new DocxAdapter().writeMath(wordInput.document(), output);
 
 每次调用创建新的 Markdown 导入 Builder，并同步执行回调。回调可设置原有导入策略、正文格式、`cellFormat` 单元格格式、页面和显式资源；库不保留它。结果分别返回文档、普通 Markdown 的 `importReport`、公式 `degradations` 和原文 `formulas`。两类诊断都需要处理，公式策略不放宽普通导入的损失规则。
 
-单个 `$...$` 限同一行，内侧首尾不可为空白，结束符后不可紧接数字。独占一行的 `$$` 可包围多行展示公式。代码块、行内代码、链接及图片整体、引用定义、HTML 标签和 HTML 块不参与识别；反斜线按奇偶数处理。此规则减少 `$5 and $10` 一类货币歧义，不能推断作者意图。未配对分隔符保留为普通 Markdown；`scan(source)` 可只获取识别结果。
+单个 `$...$` 限同一行，内侧首尾不可为空白，结束符后不可紧接数字。相邻的 `$a$$b$` 按两个行内公式解析，各有独立的原文区间。独占一行的 `$$` 可包围多行展示公式。代码块、行内代码、链接及图片整体、引用定义、HTML 标签和 HTML 块不参与识别；反斜线按奇偶数处理。此规则减少 `$5 and $10` 一类货币歧义，不能推断作者意图。未配对分隔符保留为普通 Markdown；`scan(source)` 可只获取识别结果。
 
 `FormulaSpan.start/end` 是包含分隔符的原 Markdown UTF-16 半开区间；`tex` 去除边界空白。导入后的每个公式仍只占一个 U+FFFC。相同 TeX 的多次出现独立绑定，标题、有序／无序列表、正文及表格中的公式使用真实段落和 UTF-16 锚点，不以公式文字作为唯一标识。标题／列表中的图片、矢量与公式均由混合行内模型保留；表头公式使用真实物理单元格锚点。未支持的源结构继续明确失败。
 
 ## 支持子集
 
+下表适用于 RC5 候选版。空基底公式可直接使用 `^{14}`、`_2` 和组合脚标。PDF 排版原始 TeX，DOCX 生成含空基底和上下标的可编辑 OMML。
+
 | 语法 | 矢量 | Word 原生 |
 | --- | --- | --- |
-| 普通字母、数字、常用运算符、希腊字母 | 已声明白名单；ASCII 源和显式命令 | 已声明白名单；保留合法 Unicode |
-| `\frac`、`\sqrt`、可选根次数、上下标 | 参数组有界；分式／根式要求花括号 | 支持有界语义转换 |
+| 数学符号及希腊字母 | 支持内置无参数符号命令及对应的 Unicode 单符号映射。例如，`357.69±44.51^{1)}` 与用 `\pm` 写出的公式轮廓相同，阅读文字保留原写法 | W3C 单字符数学符号映射，保留合法 Unicode。两种正负号写法均为可编辑数学文字 |
+| 分式、根式、根次数和上下标 | 支持 `\frac`、`\dfrac`、`\tfrac` 和 `\sqrt`，分式／根式参数要求花括号 | 支持 `\frac`、`\sqrt` 和上下标；强制文本或展示尺寸的 `\tfrac`、`\dfrac` 仍不支持 |
 | `\text`／`\textrm` | 默认使用固定字体的 ASCII 子集；显式 `MathTextFonts` 可提供受限 Unicode 文本轮廓 | 支持 |
-| `\mathrm`／`\mathit` | 显式 Computer Modern 字体覆盖的 ASCII 子集 | 支持；另有 `\mathbf`／`\textbf`／`\textit` |
-| `\bar`／`\overline` | 支持有界上划线 | 明确拒绝；可由 `MathContent` 显式降级 |
-| `\sum`／`\int`、`\left`／`\right` | 支持受限排版 | 明确拒绝，避免猜测运算对象范围 |
-| `matrix`／`pmatrix`／`bmatrix`／`cases` | 至多 64 格，要求矩形；cases 两列 | 明确拒绝 |
+| `\mathrm`／`\mathit`／`\mathbf` | 支持有界字体样式 | 支持；另有 `\textbf`／`\textit` |
+| `\hat`、`\bar`、`\vec`、`\dot` 等重音，`\overline`／`\underline` | 支持轮廓，另支持 `\widehat` 和 `\widetilde` | 重音用 `m:acc`，上划线、下划线用 `m:bar` |
+| `\sin`、`\arctan`、`\lg`、`\det`、`\Pr`、`\limsup` 等 | 支持内置函数和极限 | 有明确操作数时生成原生函数，极限位置按公式模式及显式命令处理 |
+| `\sum`、`\prod`、`\int`、`\iint`、`\oint` | 支持运算符和上下限 | 生成 `m:nary`，将紧随的单一数学项及其上下标作为操作数 |
+| `\left`／`\right`，`matrix`、`pmatrix`、`bmatrix`、`Bmatrix`、`vmatrix`、`Vmatrix`、`cases` | 支持配对定界符及矩形矩阵；单式最多 64 格，`cases` 要求两列 | 生成 `m:d`／`m:m`，同样限制格数、形状和列数 |
 | 宏定义、外部文件、URL、任意尺寸／字体命令 | 拒绝 | 拒绝 |
 
-两种入口的子集分别定义，不能认为矢量可绘制就一定能转换为可编辑 OMML。不提供一般 LaTeX、TeX↔OMML 双向转换、MathML 或公式 OCR。
+Word 的原生函数和大型运算符只吸收紧随的一个数学项。花括号、配对的圆括号或方括号、`\left`／`\right` 都可以把多项作为一个操作数。用 `\sin{xy}` 或 `\sum_{i=1}^n{a_i b_i}` 显式指定完整操作数。后续同级项保留在原来的位置。公式的源长度、分组深度、命令数和矩阵格数受单式预算约束。
 
 公式中的中文单位等文字使用显式字体，而不是系统字体回退：
 
@@ -117,7 +137,7 @@ var withUnit = TexMath.vector("24\\text{岁}", options, textFonts);
 var lenient = MarkdownMath.builder()
         .fallback(MarkdownMath.Fallback.KEEP_SOURCE)
         .build();
-var result = lenient.docx("Unsupported native syntax: $\\sum_{i=1}^n i$.");
+var result = lenient.docx("Unsupported native size mode: $\\dfrac{a}{b}$.");
 // result.degradations() contains the occurrence range and reason.
 ```
 
@@ -141,7 +161,7 @@ var result = lenient.docx("Unsupported native syntax: $\\sum_{i=1}^n i$.");
 
 ## 并发、资源与分发
 
-矢量转换使用库内锁协调 JLaTeXMath 的共享状态，只保留五款固定字体的有限缓存，不缓存公式或文档。与直接调用 JLaTeXMath 的其他代码共享 JVM 时，不允许修改其全局命令、字体、DPI、字号或缩放；已知覆盖被拒绝，库不能隔离外部代码对上游全局状态的任意并发修改。
+矢量转换使用库内锁协调 JLaTeXMath 的共享状态，缓存固定版本随附的数学字体。与直接调用 JLaTeXMath 的其他代码共享 JVM 时，应保持上游全局命令、字体、DPI、字号和缩放设置的默认值。已知的全局覆盖会导致转换失败。
 
 `MathTextFonts.of` 保留字体字节的私有快照，生命周期与该配置及持有它的编译器相同；构造校验不进入共享字体缓存。需要文本轮廓的单次转换在局部解析物理字体，不注册系统字体或保留跨文档解析缓存。释放配置及编译器引用后才可回收这些字节；它不是自动过期缓存。
 

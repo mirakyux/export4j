@@ -5,6 +5,7 @@ import com.mirakyux.export4j.adapter.template.XmlModelRecovery;
 import com.mirakyux.export4j.adapter.template.XmlTemplateBundle;
 import com.mirakyux.export4j.adapter.web.HtmlAdapter;
 import com.mirakyux.export4j.adapter.web.HtmlImporter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.backend.pdf.PdfBackend;
 import com.mirakyux.export4j.components.DocumentEngine;
 import com.mirakyux.export4j.font.FontGroup;
@@ -60,7 +61,7 @@ public final class EmbeddedHtmlRecoveryExample {
         var rows = new StringBuilder("action,recovered,losses,warnings\nERROR,false,0,0\n");
         for (var action : List.of(ProcessingPolicy.Action.WARN, ProcessingPolicy.Action.IGNORE)) {
             var policy = ProcessingPolicy.builder().defaultRule(action, ProcessingPolicy.Treatment.DEGRADE)
-                    .feature("HTML_METADATA", action, ProcessingPolicy.Treatment.DISCARD).build();
+                    .feature(ImportFeature.HTML_METADATA, action, ProcessingPolicy.Treatment.DISCARD).build();
             var fallback = XmlModelRecovery.openEmbeddedHtml(current).policy(policy).fallback((bytes, shared) -> {
                 var imported = HtmlImporter.builder().policy(shared).build().read(new String(bytes, StandardCharsets.UTF_8)).execute();
                 return DocumentConversion.Input.of(imported.document(), imported.report());

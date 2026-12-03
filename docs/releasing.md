@@ -2,7 +2,7 @@
 
 `0.1.0-rc.4` 已发布到 Maven Central，包含 29 个库和 BOM。当前尚无稳定版。开发构建默认使用 `0.1.0-SNAPSHOT`。
 
-功能变化、迁移步骤及已知限制见 [RC4 说明](releases/0.1.0-rc.4.md)。发布工作流会将 `docs/releases/<版本>.md` 附入对应的 GitHub Release。
+RC5 已完成本地候选验收，尚待正式发布。功能变化、迁移步骤和验证结果见 [RC4 说明](releases/0.1.0-rc.4.md)及 [RC5 候选说明](releases/0.1.0-rc.5.md)。发布工作流会将 `docs/releases/<版本>.md` 并入对应的 GitHub Release 正文。
 
 | 任务 | 阅读入口 |
 | --- | --- |

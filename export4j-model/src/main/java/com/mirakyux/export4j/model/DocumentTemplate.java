@@ -433,8 +433,11 @@ public record DocumentTemplate(DocumentMetadata metadata, PageSettings pageSetti
         private final Code code;
         private final String path;
         BindingException(Code code, String path) {
-            super("template binding failed: " + code + " at " + diagnosticPath(path));
-            this.code = code; this.path = diagnosticPath(path);
+            this(diagnosticPath(path), code);
+        }
+        private BindingException(String safePath, Code code) {
+            super("template binding failed: " + code + " at " + safePath);
+            this.code = code; this.path = safePath;
         }
         public Code code() { return code; }
         public String path() { return path; }
@@ -510,7 +513,7 @@ public record DocumentTemplate(DocumentMetadata metadata, PageSettings pageSetti
         Objects.requireNonNull(data, "data");
         if (!(data instanceof Map<?, ?>)) { TemplateProperties.requireObjectType(data.getClass()); }
         try (var state = new Binding()) {
-            Object frozen = state.freeze(data, 0);
+            Object frozen = state.snapshot(data);
             if (!(frozen instanceof Map<?, ?> map)) { throw error(BindingException.Code.TYPE_MISMATCH, "data"); }
             var root = new Scope(map, null);
             var values = new ArrayList<Section>();
@@ -553,6 +556,8 @@ public record DocumentTemplate(DocumentMetadata metadata, PageSettings pageSetti
 
     private final class Binding implements AutoCloseable {
         private final Map<Class<?>, List<TemplateProperties.Property>> propertyPlans = new HashMap<>();
+        // Built only from declared property names and traversal positions, never from Map keys.
+        private final StringBuilder dataPath = new StringBuilder("data");
         private final Map<Object, Boolean> activeData = new IdentityHashMap<>();
         private final Map<SourceContentParser, SourceContentParser.Session> sourceSessions = new java.util.IdentityHashMap<>();
         private final List<SourceContentParser.Session> sessionOrder = new ArrayList<>();
@@ -584,6 +589,15 @@ public record DocumentTemplate(DocumentMetadata metadata, PageSettings pageSetti
                     prototype.leftInset(), prototype.rightInset(), values);
         }
 
+        private Object snapshot(Object value) {
+            try { return freeze(value, 0); }
+            catch (BindingException failure) {
+                if (dataPath.length() == 4) { throw failure; }
+                String path = dataPath.length() > 128 ? "expression" : dataPath.toString();
+                throw new BindingException(path, failure.code());
+            }
+        }
+
         private Object freeze(Object value, int depth) {
             ExecutionContext.checkpoint();
             if (depth > limits.maxDepth() || ++dataNodes > limits.maxVisitedNodes()) { throw error(BindingException.Code.BUDGET_EXCEEDED, "data"); }
@@ -609,25 +623,46 @@ public record DocumentTemplate(DocumentMetadata metadata, PageSettings pageSetti
             if (activeData.put(value, Boolean.TRUE) != null) { throw error(BindingException.Code.INVALID_VALUE, "data"); }
             try {
                 if (value instanceof Map<?, ?> map) {
+                    if (map.size() > limits.maxVisitedNodes() - dataNodes) { throw error(BindingException.Code.BUDGET_EXCEEDED, "data"); }
                     Map<String, Object> copy = new HashMap<>();
                     map.forEach((key, item) -> {
                         if (!(key instanceof String text)) { throw error(BindingException.Code.TYPE_MISMATCH, "data"); }
                         consume(text);
+                        int prefix = dataPath.length();
+                        if (prefix <= 128) { dataPath.append("[*]"); }
                         copy.put(text, freeze(item, depth + 1));
+                        dataPath.setLength(prefix);
                     });
                     return Map.copyOf(copy);
                 }
-                if (value instanceof List<?> list) { return list.stream().map(item -> freeze(item, depth + 1)).toList(); }
+                if (value instanceof List<?> list) {
+                    if (list.size() > limits.maxVisitedNodes() - dataNodes) { throw error(BindingException.Code.BUDGET_EXCEEDED, "data"); }
+                    var copy = new ArrayList<>();
+                    int prefix = dataPath.length();
+                    for (Object item : list) {
+                        if (prefix <= 128) { dataPath.append('[').append(copy.size()).append(']'); }
+                        copy.add(freeze(item, depth + 1));
+                        dataPath.setLength(prefix);
+                    }
+                    return List.copyOf(copy);
+                }
                 var properties = propertyPlans.computeIfAbsent(value.getClass(), TemplateProperties::describe);
                 Map<String, Object> copy = new HashMap<>();
                 for (var property : properties) {
                     ExecutionContext.checkpoint();
+                    int prefix = dataPath.length();
+                    if (prefix <= 128) {
+                        String name = property.name();
+                        if (name.length() < 128 - prefix && validPath(name)) { dataPath.append('.').append(name); }
+                        else { dataPath.append("[*]"); }
+                    }
                     consume(property.name());
                     // Do not execute application code after the next value has already exceeded its budget.
                     if (depth + 1 > limits.maxDepth() || dataNodes >= limits.maxVisitedNodes()) {
                         throw error(BindingException.Code.BUDGET_EXCEEDED, "data");
                     }
                     copy.put(property.name(), freeze(property.read(value), depth + 1));
+                    dataPath.setLength(prefix);
                 }
                 return Map.copyOf(copy);
             } finally {

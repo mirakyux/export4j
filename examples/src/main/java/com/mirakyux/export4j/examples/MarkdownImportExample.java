@@ -5,6 +5,7 @@ import com.mirakyux.export4j.adapter.docx.DocxAdapter;
 import com.mirakyux.export4j.adapter.web.ExportPolicy;
 import com.mirakyux.export4j.adapter.web.FontStyle;
 import com.mirakyux.export4j.adapter.web.HtmlAdapter;
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.adapter.web.MarkdownAdapter;
 import com.mirakyux.export4j.adapter.web.MarkdownImporter;
 import com.mirakyux.export4j.adapter.web.UnsupportedAction;
@@ -66,10 +67,10 @@ public final class MarkdownImportExample {
         finally { pixels.flush(); }
         Files.write(output.resolve("logo.png"), bytes.toByteArray());
         var image = new InlineImage(ImageResource.load(bytes.toByteArray()), 12, 12, 0, "", "");
-        var policy = ProcessingPolicy.builder().defaultRule(ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DEGRADE).build();
+        var policy = ProcessingPolicy.builder().feature(ImportFeature.BLOCK_QUOTE, ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DEGRADE).build();
         var prepared = MarkdownImporter.builder().policy(policy).image("logo.png", image).build().read(source).prepare();
         var imported = prepared.execute();
-        if (imported.report().losses().size() != 1 || !imported.report().losses().getFirst().feature().equals("BLOCK_QUOTE")
+        if (imported.report().losses().size() != 1 || !imported.report().losses().getFirst().isFeature(ImportFeature.BLOCK_QUOTE)
                 || !prepared.preview().issues().equals(imported.report().issues())) {
             throw new IllegalStateException("Markdown import loss reconciliation failed");
         }

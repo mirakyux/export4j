@@ -32,6 +32,16 @@ import java.util.function.Consumer;
  * Source syntax is checked by compile, allowing drafts to be saved. Fonts are opaque caller bytes;
  * callers validate/load them explicitly and must hold redistribution rights. No implicit I/O occurs. */
 public final class XmlTemplateBundle {
+    /** Opaque bundled font. Reading its size or a read-only view does not copy the font. */
+    public static final class BundledFont {
+        private final byte[] data;
+        private BundledFont(byte[] data) { this.data = data; }
+        public int byteSize() { return data.length; }
+        /** An independent cursor over the immutable encoded bytes. */
+        public ByteBuffer readOnlyBuffer() { return ByteBuffer.wrap(data).asReadOnlyBuffer(); }
+        /** A caller-owned copy suitable for a font loader. */
+        public byte[] bytes() { return data.clone(); }
+    }
     /** Cooperative per-operation limits; text counts all XML/notice UTF-16 units, images count unique pixels.
      * ImageResource also enforces its per-image limits. These are not hard process-memory limits. */
     public record Limits(int maxEncodedBytes, int maxExpandedBytes, int maxEntries,
@@ -47,13 +57,14 @@ public final class XmlTemplateBundle {
     private final String source;
     private final Map<String, String> fragments;
     private final Map<String, ImageResource> images;
+    private final Map<String, BundledFont> fontResources;
     private final Map<String, String> licenses;
     private final Limits limits;
     private final ExecutionOptions execution;
 
     private XmlTemplateBundle(Builder builder) throws IOException {
         limits = builder.limits; execution = builder.execution;
-        var snapshot = new LinkedHashMap<String, byte[]>();
+        var fonts = new HashMap<String, BundledFont>();
         var fragmentSources = new HashMap<String, String>(); var pictures = new HashMap<String, ImageResource>();
         var notices = new HashMap<String, String>();
         var seenImages = new java.util.HashSet<String>(); long expanded = 0; long text = 0; long pixels = 0;
@@ -78,11 +89,14 @@ public final class XmlTemplateBundle {
                 if (pixels > limits.maxImagePixels()) { throw new IOException("template bundle pixel budget exceeded"); }
             } else if (bytes.length == 0 || bytes.length > 32 * 1024 * 1024) {
                 throw new IOException("invalid template font byte count");
+            } else {
+                fonts.put(name.substring(6), new BundledFont(bytes));
             }
-            snapshot.put(name, bytes.clone());
         }
-        if (!snapshot.containsKey("template.xml")) { throw new IOException("template.xml is missing"); }
-        entries = Map.copyOf(snapshot); source = decode(entries.get("template.xml"));
+        if (!builder.entries.containsKey("template.xml")) { throw new IOException("template.xml is missing"); }
+        // Builder setters own their arrays and replace entries without modifying existing bytes.
+        entries = Map.copyOf(builder.entries); source = decode(entries.get("template.xml"));
+        fontResources = Map.copyOf(fonts);
         fragments = Map.copyOf(fragmentSources); images = Map.copyOf(pictures);
         licenses = Map.copyOf(notices);
     }
@@ -90,17 +104,19 @@ public final class XmlTemplateBundle {
     /** An independent editable copy. Changing source/resources never changes this bundle. */
     public Builder toBuilder() {
         var result = new Builder().limits(limits).execution(execution);
-        entries.forEach((name, bytes) -> result.entries.put(name, bytes.clone())); return result;
+        result.entries.putAll(entries); return result;
     }
     public String source() { return source; }
     public Map<String, String> fragments() { return fragments; }
     public Map<String, ImageResource> images() { return images; }
     /** Optional original copyright/license texts; never interpreted as template markup. */
     public Map<String, String> licenses() { return licenses; }
+    /** Immutable inventory by original filename. Use a single entry for selective access. */
+    public Map<String, BundledFont> fontResources() { return fontResources; }
     /** Original filenames to owned byte copies. No font parsing, role inference or collection selection. */
     public Map<String, byte[]> fonts() {
         var result = new LinkedHashMap<String, byte[]>();
-        entries.forEach((name, bytes) -> { if (name.startsWith("fonts/")) { result.put(name.substring(6), bytes.clone()); } });
+        fontResources.forEach((name, font) -> result.put(name, font.bytes()));
         return Map.copyOf(result);
     }
     public DocumentTemplate compile() throws IOException { return compile(ignored -> { }); }

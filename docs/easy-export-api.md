@@ -12,7 +12,7 @@ dependencies {
 }
 ```
 
-Maven 可声明同一坐标，直接从 Central 获取。
+Maven 和 Gradle 的安装示例使用 Central 上的 RC4。试用标有 RC5 的 API 时，从 `develop` 构建本地 Maven 仓库，再使用版本 `0.1.0-rc.5`。[RC5 本地构建步骤](releases/0.1.0-rc.5.md)
 
 ```xml
 <dependency>
@@ -31,6 +31,8 @@ try (var export = Export4j.builder().build()) {
     export.markdown("Report **summary**").docx(Path.of("report.docx"));
 }
 ```
+
+同一个 `markdown(...)` 请求可以分别调用 `pdf(...)` 和 `docx(...)` 导出含公式的文档。RC5 扩展了内置数学命令和 Word 原生公式。 [公式最小示例与支持范围](math-api.md)
 
 PDF 导出使用无参 `builder()` 时会检查运行机器上的几处标准字体路径。Windows 优先使用 Arial 和 Microsoft YaHei。macOS 优先尝试 Arial 和 Hiragino Sans GB。Linux 使用发行版已安装的 Liberation Sans、DejaVu Sans 或 Noto Sans，中文可用 Noto Sans CJK SC。实际字体取决于本机安装、格式和嵌入权限。精简容器可能没有字体包，PDF 找不到所需字体或字形时会明确失败。需要跨机器复现 PDF 版式时，使用下面的显式方式。
 
@@ -229,6 +231,8 @@ export.xml(syntax, new GreetingData("Second", "Result: $y^2$.")).docx(secondPath
 
 PDF 只编译视觉目标，DOCX 只编译原生 Word 目标。PDF 可绘制但 Word 未支持的公式，不再使 PDF 请求因无关的原生子集限制失败。每次目标执行独立编译，不承诺两次导出共用同一个中间文档。
 
+RC5 中，`.docx(...)` 默认把 `\textbf{CI}`、`\sum\limits_{i=1}^n i` 等受支持的 TeX 写成可编辑的 Word 公式，宽度和换行由 Word 决定。需要在写出前按矢量轮廓检查宽度时，设置 `.docxFormulaLayout(MathContent.DocxFormulaLayout.PREFLIGHT_WIDTH)`。该模式要求同一公式也能生成轮廓。
+
 公式候选列表默认为空。不支持的语法、无法读取的字体／资源、未登记角色和不支持的目标结构会失败；PDF 缺字仍严格失败。DOCX 阅读端缺少字体不属于导出时的物理字形校验。没有自动转图片或转文字，现有预算保持不变。需要公式图片候选时，在初始化时明确声明：
 
 ```java
@@ -239,7 +243,53 @@ var export = Export4j.builder(latin).eastAsia(chinese)
         .build();
 ```
 
-实际表示变更通过 `Result.degradations()` 返回，包含公式出现索引、目标、候选和原因；`formulas()` 返回出现次数。预算、取消和超时按契约不得降级。DOCX 默认使用标准四脚本字体槽和对象 `atLeast` 行距，生产写出由 Java 完成，不调用 Word、LibreOffice 或打印服务。公式与格式子集见[混合内容 API](rich-content-api.md)及[本地修复验收](verification/easy-export.md#2026-11-19-修复结果)。
+`Result.degradations()` 返回每次实际降级的索引、目标、候选和原因。RC5 可通过 `degradation.location()` 取得源块 ID 和 UTF-16 区间，例如 XML 的 `abstract@1` 对应第二次循环。对该块的输入字符串调用 `source.substring(location.startUtf16(), location.endUtf16())` 可取回带分隔符的公式。`formulas()` 返回出现次数。预算超限、取消和超时直接失败。DOCX 使用标准四脚本字体槽和对象 `atLeast` 行距，由 Java 直接写出。[混合内容 API](rich-content-api.md) · [RC5 验收](releases/0.1.0-rc.5.md)
+
+### 为 HTML 和 Markdown 指定局部降级（RC5 候选）
+
+遇到来源中的未知语义容器、无映射属性或 CSS 属性时，可逐项允许导入并记录实际处理。启用 Markdown 内嵌 HTML 仍需显式声明 `rawHtml(true)`。
+
+```java
+import com.mirakyux.export4j.adapter.web.ImportFeature;
+import com.mirakyux.export4j.model.ContentOptions;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy;
+import static com.mirakyux.export4j.model.processing.ProcessingPolicy.Action.WARN;
+import static com.mirakyux.export4j.model.processing.ProcessingPolicy.Treatment.DEGRADE;
+
+var policy = ProcessingPolicy.builder()
+        .feature(ImportFeature.HTML_ELEMENT, WARN, DEGRADE)
+        .feature(ImportFeature.HTML_ATTRIBUTE, WARN, DEGRADE)
+        .feature(ImportFeature.CSS_PROPERTY, WARN, DEGRADE)
+        .build();
+try (var export = Export4j.builder(latin)
+        .defaults(ContentOptions.builder().rawHtml(true).build())
+        .processingPolicy(policy)
+        .missingImagePlaceholder(placeholder)
+        .missingGlyphPlaceholder('?')
+        .build()) {
+    var result = export.markdown(markdown).pdf(output);
+    var sourceWarnings = result.report().warnings();
+    var layoutDiagnostics = result.layoutDiagnostics();
+}
+```
+
+`placeholder` 是调用方提供的 `InlineImage`。图片未登记时，导出保留占位图的尺寸和源图片的替代文字，源文字为空时也保留空值。`IMAGE_RESOURCE` 记录实际替换。应用负责图片注册前的读取及授权。
+
+`Result.report()` 返回本次成功输出对应的导入处理记录。源位置使用 UTF-16 偏移，XML 内的源内容块使用其局部输入的位置。`IGNORE` 项仍可从 `issues()` 和 `losses()` 取得。非法输入、执行取消和预算超限仍会失败。
+
+导入规则使用 `ImportFeature` 枚举。用 `issue.isFeature(ImportFeature.LIST_STRUCTURE)` 匹配列表诊断，日志或序列化数据可继续读取 `issue.feature()` 返回的稳定名称。默认严格报错，各项可单独启用 `WARN, DEGRADE`。启用以下规则后，相邻段落的文字、公式和图片继续按原方式导入，即使两个 HTML 元素之间没有空行。
+
+| 规则 | 实际处理 |
+| --- | --- |
+| `LIST_STRUCTURE`、`TABLE_STRUCTURE` | 将可定位的非法纯文本列表或表格转成一个段落，包括列表的非法直接子节点，以及正整数 rowspan 超出实际行数的表格。 |
+| `HTML_REPAIR` | jsoup 明确忽略的多余 `</span>`、`</del>`、`</sub>`、`</sup>` 能对应到原文时，报告该闭标签的范围并继续。错序闭合、重复属性或无法定位的修复会报错。 |
+| `CSS_VALUE` | 忽略图片中无法表达的尺寸，如 `width:0`。已登记图片继续使用有效尺寸，其余有效样式仍生效。 |
+
+调用方可删除针对这些情况的整块纯文本预处理，并从 `Result.report().losses()` 取得具体操作和位置。对含有公式、链接或图片的损坏表格／列表，结构兜底会报错，以保留调用方的处置机会。
+
+Markdown 引用块可通过 `BLOCK_QUOTE` 降级为保留样式和缩进的正文。`RELATIVE_LINK` 可移除相对链接目标并保留文字，报告效果为 `LINK_TARGET_REMOVED`。两项规则也适用于启用内嵌 HTML 的 Markdown。
+
+`missingGlyphPlaceholder` 在 PDF 排版找遍当前角色的字体后才尝试绘制占位码点，适用于源内容和 Java 模型。该角色至少需要一份字体覆盖占位码点。`layoutDiagnostics()` 报告布局后的正文位置和替换码点。DOCX 继续写入原始字符，由阅读器根据字体声明显示。
 
 ## 生命周期、预算与输出
 

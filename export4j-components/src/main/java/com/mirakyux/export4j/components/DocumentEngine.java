@@ -255,7 +255,11 @@ public final class DocumentEngine {
             var builder = DocumentEngine.builder(fonts).pageTemplate(pageTemplate).navigation(navigation).notes(sourceNotes)
                     .layoutLimits(layoutLimits).componentLimits(componentLimits);
             roles.forEach(builder::fontRole);
-            var rendered = builder.build().export(document).backend(backend).to(output);
+            var rendered = builder.build().layout(document);
+            var encoded = backend.writeForConversion(rendered.display(), output, format, policy);
+            if (encoded.phase() != ProcessingReport.Phase.ACTUAL) {
+                throw new IllegalArgumentException("backend must report actual encoding losses");
+            }
             var issues = new ArrayList<ProcessingIssue>();
             for (var diagnostic : rendered.contextualDiagnostics()) {
                 var text = diagnostic.diagnostic();
@@ -274,6 +278,8 @@ public final class DocumentEngine {
                 if (issues.size() >= 10_000) { throw new IllegalArgumentException("layout conversion report budget exceeded"); }
                 issues.add(issue);
             }
+            if (issues.isEmpty()) { return encoded; }
+            issues.addAll(encoded.issues());
             return new ProcessingReport(ProcessingReport.Phase.ACTUAL, issues);
         });
     }

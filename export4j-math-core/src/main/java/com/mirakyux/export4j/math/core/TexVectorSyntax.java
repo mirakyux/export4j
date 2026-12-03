@@ -6,21 +6,27 @@ import com.mirakyux.export4j.math.api.MathOptions;
 
 import com.mirakyux.export4j.model.ExecutionContext;
 import java.util.Objects;
+import java.util.Map;
 import java.util.Set;
+import org.scilab.forge.jlatexmath.MacroInfo;
+import org.scilab.forge.jlatexmath.TeXFormula;
 
 /** Grammar gate before the third-party parser. Argument groups, left/right pairs and matrix
  * cells are consumed recursively under one depth limit; no arbitrary TeX expansion is admitted.
  */
 final class TexVectorSyntax {
-    private static final Set<String> SYMBOLS = Set.of(
-            "sum", "prod", "int", "iint", "oint", "infty", "pm", "mp", "quad", "qquad",
-            "sin", "cos", "tan", "log", "ln", "exp", "lim", "min", "max", "to",
-            "cdot", "times", "div", "le", "leq", "ge", "geq", "ne", "neq", "approx", "equiv",
-            "partial", "nabla", "rightarrow", "leftarrow", "in", "notin", "cdots", "ldots",
-            "alpha", "beta", "gamma", "delta", "epsilon", "theta", "lambda", "mu", "pi",
-            "rho", "sigma", "tau", "phi", "chi", "psi", "omega", "Gamma", "Delta", "Theta",
-            "Lambda", "Pi", "Sigma", "Phi", "Omega");
-    private static final Set<String> ENVIRONMENTS = Set.of("matrix", "pmatrix", "bmatrix", "cases");
+    private static final Set<String> SYMBOLS = BundledTexResources.symbols();
+    private static final Map<Character, String> UNICODE_ATOMS = BundledTexResources.unicodeAtoms();
+    // These supported commands are zero-argument macros or predefined expressions in JLaTeXMath.
+    private static final Set<String> BUILTIN_ATOMS = Set.of(
+            "int", "iint", "iiint", "oint", "quad", "qquad", "sin", "cos", "tan", "cot", "sec", "csc",
+            "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "coth", "log", "lg", "ln", "exp",
+            "arg", "deg", "det", "dim", "gcd", "hom", "ker", "Pr", "lim", "limsup", "liminf",
+            "inf", "sup", "min", "max", "to", "le", "ge", "ne", "neq", "dots", "cdots", "ldots", "vdots", "ddots");
+    static final Set<String> WRAPPERS = Set.of("mathrm", "mathit", "mathbf", "hat", "tilde", "bar", "breve",
+            "dot", "ddot", "check", "acute", "grave", "vec", "widehat", "widetilde", "overline", "underline");
+    private static final Set<String> ENVIRONMENTS = Set.of("matrix", "pmatrix", "bmatrix", "Bmatrix",
+            "vmatrix", "Vmatrix", "cases");
     private static final String LITERALS = "+-*/=.,:;|<>!()[]'";
     private final String source;
     private final MathOptions options;
@@ -29,16 +35,16 @@ final class TexVectorSyntax {
     private int commands;
     private int cells;
     private boolean hasLiteralText;
+    private StringBuilder rendered;
+    private int copiedUntil;
 
     private TexVectorSyntax(String source, MathOptions options, boolean explicitText) {
         this.source = source; this.options = options; this.explicitText = explicitText;
     }
 
-    static void validate(String source, MathOptions options) {
-        validate(source, options, false);
-    }
+    record Validated(String renderingSource, boolean hasLiteralText) { }
 
-    static boolean validate(String source, MathOptions options, boolean explicitText) {
+    static Validated validate(String source, MathOptions options, boolean explicitText) {
         Objects.requireNonNull(source, "tex"); Objects.requireNonNull(options, "options");
         ExecutionContext.checkpoint();
         if (source.length() > options.maxSourceLength()) { throw limit(); }
@@ -47,7 +53,9 @@ final class TexVectorSyntax {
         var parser = new TexVectorSyntax(source, options, explicitText);
         parser.sequence(0, Stop.END);
         if (parser.index != source.length()) { throw invalid(); }
-        return parser.hasLiteralText;
+        String rendering = parser.rendered == null ? source
+                : parser.rendered.append(source, parser.copiedUntil, source.length()).toString();
+        return new Validated(rendering, parser.hasLiteralText);
     }
 
     /** An unknown command cannot terminate parsing before the rest of the input's budgets
@@ -92,7 +100,9 @@ final class TexVectorSyntax {
             if (stop == Stop.DEGREE && source.charAt(index) == ']') { index++; return; }
             if (stop == Stop.RIGHT && commandAt("right")) { return; }
             if (stop == Stop.CELL && (source.charAt(index) == '&' || commandAt("end") || source.startsWith("\\\\", index))) { return; }
-            atom(depth);
+            char first = source.charAt(index);
+            // A leading script has an empty base in TeX. Pass the original spelling to the renderer.
+            if (first != '^' && first != '_') { atom(depth); }
             boolean lower = false, upper = false;
             space();
             while (index < source.length() && (source.charAt(index) == '^' || source.charAt(index) == '_')) {
@@ -111,9 +121,12 @@ final class TexVectorSyntax {
         char value = source.charAt(index++);
         if (value == '{') { sequence(depth + 1, Stop.GROUP); return; }
         if (asciiLetter(value) || value >= '0' && value <= '9' || LITERALS.indexOf(value) >= 0) { return; }
-        if (value != '\\') { throw unsupported(); }
+        if (value != '\\') {
+            if (unicodeAtom(value)) { return; }
+            throw unsupported();
+        }
         String command = command();
-        if (SYMBOLS.contains(command) || escape(command)) { return; }
+        if (escape(command)) { return; }
         switch (command) {
             case "frac", "dfrac", "tfrac" -> { group(depth + 1); group(depth + 1); }
             case "sqrt" -> {
@@ -128,9 +141,11 @@ final class TexVectorSyntax {
                 delimiter();
             }
             case "begin" -> matrix(depth + 1);
-            case "mathrm", "mathit", "bar", "overline" -> group(depth + 1);
             case "text", "textrm" -> { depth(depth + 1); text(); hasLiteralText = true; }
-            default -> throw unsupported();
+            default -> {
+                if (WRAPPERS.contains(command)) { script(depth + 1); }
+                else if (!atomicCommand(command)) { throw unsupported(); }
+            }
         }
     }
 
@@ -140,10 +155,11 @@ final class TexVectorSyntax {
         char value = source.charAt(index);
         if (value == '{') { index++; sequence(depth, Stop.GROUP); }
         else if (asciiLetter(value) || value >= '0' && value <= '9' || "+-*/=.,:;|<>!()'".indexOf(value) >= 0) { index++; }
+        else if (value > 127) { index++; if (!unicodeAtom(value)) { throw unsupported(); } }
         else if (value == '\\') {
             index++;
             String command = command();
-            if (!SYMBOLS.contains(command) && !escape(command)) { throw unsupported(); }
+            if (!escape(command) && !atomicCommand(command)) { throw unsupported(); }
         } else { throw invalid(); }
     }
 
@@ -202,7 +218,8 @@ final class TexVectorSyntax {
         if ("()[]|.".indexOf(value) >= 0) { return; }
         if (value == '\\') {
             String escaped = command();
-            if (Set.of("{", "}", "|", "langle", "rangle").contains(escaped)) { return; }
+            if (Set.of("{", "}", "|", "lbrace", "rbrace", "vert", "Vert", "lVert", "rVert",
+                    "langle", "rangle", "lfloor", "rfloor", "lceil", "rceil").contains(escaped)) { return; }
         }
         throw unsupported();
     }
@@ -228,6 +245,24 @@ final class TexVectorSyntax {
         while (index < source.length() && " \t\r\n".indexOf(source.charAt(index)) >= 0) { index++; }
     }
     private static boolean asciiLetter(char value) { return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'; }
+    private static boolean atomicCommand(String command) {
+        // The parser checks macro and predefined-formula names before looking up a symbol.
+        // A symbol-table entry alone does not make a command with arguments safe to pass through.
+        return BUILTIN_ATOMS.contains(command)
+                || (SYMBOLS.contains(command) && !TeXFormula.predefinedTeXFormulasAsString.containsKey(command)
+                    && !TeXFormula.predefinedTeXFormulas.containsKey(command) && !MacroInfo.Commands.containsKey(command));
+    }
+
+    /** Only replace math atoms consumed by the grammar. Literal text groups and the
+     * original reading text never pass through this conversion. */
+    private boolean unicodeAtom(char value) {
+        String command = UNICODE_ATOMS.get(value);
+        if (command == null || !atomicCommand(command)) { return false; }
+        if (rendered == null) { rendered = new StringBuilder(source.length()); }
+        rendered.append(source, copiedUntil, index - 1).append('\\').append(command).append(' ');
+        copiedUntil = index;
+        return true;
+    }
     private static boolean literalText(char value) {
         int type = Character.getType(value);
         boolean script = switch (Character.UnicodeScript.of(value)) {

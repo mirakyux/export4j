@@ -34,10 +34,16 @@ public final class SvgBackend implements DocumentBackend {
 
     public com.mirakyux.export4j.model.processing.ProcessingReport write(DisplayDocument document, OutputStream output,
             com.mirakyux.export4j.model.processing.ProcessingPolicy policy) throws IOException {
+        return writeForConversion(document, output, "SVG", policy);
+    }
+
+    @Override
+    public com.mirakyux.export4j.model.processing.ProcessingReport writeForConversion(DisplayDocument document, OutputStream output,
+            String targetFormat, com.mirakyux.export4j.model.processing.ProcessingPolicy policy) throws IOException {
         Objects.requireNonNull(output, "output");
         if (!document.accessibility().children().isEmpty()) { throw new IllegalArgumentException("SVG output does not map the explicit accessibility tree"); }
         var pages = StaticBackendSupport.outlines(document, standardFonts);
-        var issues = com.mirakyux.export4j.graphics.core.GraphicsResources.colorIssues(pages, "SVG", Objects.requireNonNull(policy, "policy"));
+        var issues = com.mirakyux.export4j.graphics.core.GraphicsResources.colorIssues(pages, targetFormat, Objects.requireNonNull(policy, "policy"));
         double width = pages.stream().mapToDouble(p -> p.size().width()).max().orElseThrow();
         double height = pages.stream().mapToDouble(p -> p.size().height()).sum() + 20.0 * (pages.size() - 1);
         StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");

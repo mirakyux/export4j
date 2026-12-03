@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.mirakyux.export4j.math;
 
+import com.mirakyux.export4j.adapter.web.ImportFeature;
 import com.mirakyux.export4j.adapter.web.MarkdownImporter;
 import com.mirakyux.export4j.model.InlineVector;
 import com.mirakyux.export4j.model.VectorResource;
@@ -21,7 +22,7 @@ class MathSourceMapTest {
         var resource = VectorResource.of(1, 1, 0, List.of(
                 new VectorResource.Segment(VectorResource.Operation.MOVE, List.of(0.0, 0.0)),
                 new VectorResource.Segment(VectorResource.Operation.LINE, List.of(1.0, -1.0))));
-        var policy = ProcessingPolicy.builder().feature("RELATIVE_LINK", ProcessingPolicy.Action.WARN,
+        var policy = ProcessingPolicy.builder().feature(ImportFeature.RELATIVE_LINK, ProcessingPolicy.Action.WARN,
                 ProcessingPolicy.Treatment.DEGRADE).build();
         var imported = MarkdownImporter.builder().policy(policy)
                 .vector("slot:0", new InlineVector(resource, "x")).build().read(rewritten).execute();

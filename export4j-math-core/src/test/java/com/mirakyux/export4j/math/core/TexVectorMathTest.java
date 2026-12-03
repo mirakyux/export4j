@@ -60,6 +60,27 @@ class TexVectorMathTest {
         assertEquals("x  +y", TexVectorMath.vector("x\r\n+y").logicalText());
     }
 
+    @Test void leadingScriptsKeepTheirSourceAndVerticalPlacement() {
+        var upper = TexVectorMath.vector("^{14}");
+        var lower = TexVectorMath.vector("_2");
+        assertEquals("^{14}", upper.logicalText());
+        assertEquals("_2", lower.logicalText());
+        assertTrue(upper.resource().segmentCount() > 0);
+        assertTrue(lower.resource().segmentCount() > 0);
+        assertTrue(upper.resource().ascent() > lower.resource().ascent());
+        assertTrue(lower.resource().descent() > upper.resource().descent());
+        for (String tex : List.of("^{14}_2", "_2^{14}", "\\frac{^{14}}{_2}")) {
+            assertEquals(tex, TexVectorMath.vector(tex).logicalText());
+        }
+        for (String tex : List.of("^", "_", "^^2", "^{14}{", "^{14}^2", "_2_3")) {
+            assertEquals(MathException.Reason.INVALID_SYNTAX,
+                    assertThrows(MathException.class, () -> TexVectorMath.vector(tex)).reason(), tex);
+        }
+        assertLimit("^{14}", MathOptions.builder().maxSourceLength(4).build());
+        assertLimit("^{\\alpha\\beta}", MathOptions.builder().maxCommands(1).build());
+        assertLimit("^{14}", MathOptions.builder().maxSegments(1).build());
+    }
+
     @Test void supportedAsciiTextAndStylesUseExplicitBundledFonts() {
         for (String tex : List.of("\\text{mean value}=x", "\\textrm{rate}=r",
                 "\\mathrm{abc}+\\mathit{x}")) {
@@ -69,11 +90,45 @@ class TexVectorMathTest {
         }
     }
 
+    @Test void drawsSymbolsFromDifferentBundledMathFonts() {
+        for (String tex : List.of("\\square", "\\varnothing", "\\llbracket x \\rrbracket",
+                "\\nsubseteq", "\\aleph", "x^{\\circ}")) {
+            var vector = TexVectorMath.vector(tex);
+            assertEquals(tex, vector.logicalText());
+            assertTrue(vector.resource().segmentCount() > 0, tex);
+        }
+    }
+
+    @Test void commonFunctionsAccentsAndMatrixFencesUseBundledOutlines() {
+        for (String tex : List.of("\\arcsin x+\\ln y", "\\gcd(a,b)", "\\limsup_{n} x_n",
+                "\\ddot x+\\hat{y}+\\vec{v}", "\\breve{u}+\\acute{a}+\\grave{e}+\\check{s}",
+                "\\widehat{AB}+\\widetilde{xy}", "\\underline{\\mathbf{v}}", "\\iiint_V x",
+                "\\left\\lceil x\\right\\rceil", "\\begin{Bmatrix}a&b\\end{Bmatrix}",
+                "\\begin{vmatrix}a&b\\\\c&d\\end{vmatrix}", "\\begin{Vmatrix}v\\end{Vmatrix}")) {
+            var vector = TexVectorMath.vector(tex);
+            assertEquals(tex, vector.logicalText());
+            assertTrue(vector.resource().segmentCount() > 0, tex);
+        }
+        assertTrue(height(TexVectorMath.vector("\\hat{x}").resource()) > height(TexVectorMath.vector("x").resource()));
+    }
+
+    @Test void unicodeMathAtomsPreserveReadingTextAndMatchNamedOutlines() {
+        for (String[] pair : List.of(
+                new String[] {"357.69±44.51^{1)}", "357.69\\pm 44.51^{1)}"},
+                new String[] {"αx×β", "\\alpha x\\times\\beta"},
+                new String[] {"x^∞≤y", "x^\\infty\\leq y"},
+                new String[] {"∑_{i=1}^n i", "\\sum_{i=1}^n i"})) {
+            var literal = TexVectorMath.vector(pair[0]);
+            assertEquals(pair[0], literal.logicalText());
+            assertEquals(TexVectorMath.vector(pair[1]).resource(), literal.resource(), pair[0]);
+        }
+    }
+
     @Test void unsupportedCommandsNeverReachMacroExpansionOrResourceLoading() {
         for (String tex : List.of("\\includegraphics{https://example.invalid/a}",
                 "\\input{local-file}", "\\newcommand{\\a}{x}", "\\def\\a{\\a}",
                 "\\href{https://example.invalid}{x}", "\\color{red}x", "\\fontsize{9999}{9999}x",
-                "\\begin{unknown}x\\end{unknown}", "中文", "x%comment", "x$y")) {
+                "\\begin{unknown}x\\end{unknown}", "\\usepackage{amsmath}", "中文", "x%comment", "x$y")) {
             var failure = assertThrows(MathException.class, () -> TexVectorMath.vector(tex));
             assertEquals(MathException.Reason.UNSUPPORTED_SYNTAX, failure.reason());
             assertFalse(failure.getMessage().contains(tex));

@@ -2,7 +2,7 @@
 
 从 `0.1.0-rc.4` 起，`MathContent` 将明确声明的文本、Markdown 或 HTML 编译一次，同时得到可交给 `DocumentEngine` 的视觉文档和可交给 `DocxAdapter.writeMath` 的原生 Word 数学文档。
 
-需要字体和全局样式配置一次后直接导出时，使用 [统一入口](easy-export-api.md)。只需要一个目标时，`readVisual`／`compileVisual` 返回视觉文档，`readDocx`／`compileDocx` 返回原生 Word 数学文档，分别只执行对应目标的投影；既有 `read`／`compile` 继续一次编译双目标。DOCX 单目标仍使用共同的受限 TeX 和轮廓准备／几何预算，不等于任意 Word 数学输入。
+需要字体和全局样式配置一次后直接导出时，使用 [统一入口](easy-export-api.md)。只需要一个目标时，`readVisual`／`compileVisual` 返回视觉文档，`readDocx`／`compileDocx` 返回原生 Word 数学文档，分别只执行对应目标的投影；既有 `read`／`compile` 继续一次编译双目标。`MathContent` 默认使用 `PREFLIGHT_WIDTH`，用轮廓检查公式宽度。选择 `docxFormulaLayout(MathContent.DocxFormulaLayout.WORD_NATIVE)` 后，原生 Word 公式直接按 OMML 语法编译，宽度和换行交给阅读端。Starter 在 RC5 中默认使用这个模式。
 
 ## 一次编译，两个目标
 
@@ -48,11 +48,11 @@ Java 的文档便利入口使用 `headingContent(content, level)`、`bulletConte
 
 TEXT 同时保留该公式实际宿主的字体角色、字号、颜色、基线偏移、下划线／删除线及最终链接，不因表示变化切换到默认字体。`FormulaProcessor` 保留原五参数函数接口，并增加接收完整 `InlineStyle` 的默认重载；现有处理器仍按原字号／颜色接口工作，需要记录宿主外观的处理器可覆盖新重载。预算和取消异常继续严格传播，不能进入候选分支。
 
-报告包含公式索引、VISUAL／DOCX 目标、实际候选和原因，不含正文。两个目标的支持子集不同，不能把矢量可绘制等同于 OMML 可编辑。预算、取消和超时不能通过降级绕过。每式支持子集及上限继续见[数学 API](math-api.md)；不提供任意 LaTeX、宏、外联、MathML 或 OCR。
+每条降级结果包含公式索引、VISUAL／DOCX 目标、实际候选、原因和来源位置。`location().blockId()` 标识输入块或展开后的 XML `content`，`startUtf16()` 与 `endUtf16()` 标出该块原文中包含分隔符的左闭右开范围。两个目标的支持子集不同，不能把矢量可绘制等同于 OMML 可编辑。预算、取消和超时不能通过降级绕过。每式支持子集及上限继续见[数学 API](math-api.md)；不提供任意 LaTeX、宏、外联、MathML 或 OCR。
 
 本入口默认扩展对象段落的行框以容纳实际图片及轮廓。编译器不持有正文物理字体及基线度量，因此在对象基线两侧保留原文字行框的安全余量，可能增加行距；不能把字号当作文字 ascent，也不能忽略文字 descent。`expandObjectLines(false)` 严格保留原固定行距，放不下由布局失败。公式拟合扣除首行／后续行中的较大缩进及列表层级缩进；连续分栏采用最窄列作保守预检，栅格采用实际跨列宽度及间隙。分栏／栅格的语义容器保留，DOCX 尚不支持的布局仍明确拒绝。
 
-含本次公式的表格使用明确 Fixed／Fraction 列及实际跨度、内边距；这类表的 Auto 列需要先由调用方确定列宽。不含本次公式的普通 Auto 表保持原行为。此入口不使用猜测宽度承诺 Word 几何；原生 Word 数学的最终字体度量和分页由阅读软件决定，轮廓宽度检查不能替代阅读器验收。
+视觉公式、宽度预检和公式图片候选需要 Fixed／Fraction 列来计算可用宽度。`WORD_NATIVE` 下的原生公式可直接绑定到普通 Auto 表格。此入口不使用猜测宽度承诺 Word 几何；原生 Word 数学的最终字体度量和分页由阅读软件决定，轮廓宽度检查不能替代阅读器验收。
 
 ## 公式中的中文与显式字体
 
@@ -60,7 +60,7 @@ TEXT 同时保留该公式实际宿主的字体角色、字号、颜色、基线
 
 文字子集为 BMP 内从左到右的 Latin、汉字、假名、韩文、希腊文和西里尔文字及常用数字／标点；不支持组合字符、复杂脚本、补充平面字符或方向控制。缺字明确失败，不搜索系统字体，不注册全局字体，也不改写上游字体映射。数学符号仍使用随数学模块提供的固定字体；裸中文不因此成为数学语法。
 
-例如 `(\bar{x} \pm s) / \text{岁}` 可通过上述显式字体生成真实轮廓；`bar`／`overline` 当前属于矢量子集，不能据此声称原生 Word 数学已支持。Word 目标需要调用方声明 IMAGE／TEXT 候选，否则严格失败。轮廓入口可直接使用 `TexMath.vector(tex, options, textFonts)`，源内容入口可使用 `TexMath.processor(options, textFonts)`。
+例如 `(\bar{x} \pm s) / \text{岁}` 可通过上述显式字体生成真实轮廓。RC5 候选版可以将 `\bar` 写成 Word 原生重音，并将 `\overline`／`\underline` 写成原生划线。发布版 RC4 将 `\bar`／`\overline` 输出到 Word 时，需要为该目标声明适用的降级候选。轮廓入口可直接使用 `TexMath.vector(tex, options, textFonts)`，源内容入口可使用 `TexMath.processor(options, textFonts)`。 [公式支持范围](math-api.md)
 
 `MathTextFonts` 仅保留编码字节的私有快照，不永久保留解析字体。每次含文字组的矢量准备在调用内解析，每份至多一次，结束后局部字体即可释放；这不是跨公式解析缓存。`MathContent`／processor 会持有传入配置，其字节随配置存活，需释放这些调用方引用才可回收；正文 `FontFaceCache` 的到期不会释放该配置。
 

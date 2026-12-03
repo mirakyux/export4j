@@ -115,9 +115,12 @@ final class PdfPreflight {
             ExecutionContext.checkpoint();
             graph(document.getDocument().getObjectFromPool(key), 0);
         }
-        for (int index = 0; index < count; index++) {
-            pageIndex = index;
-            var streams = document.getPage(index).getContentStreams();
+        int visited = 0;
+        for (var page : document.getPages()) {
+            ExecutionContext.checkpoint();
+            pageIndex = visited++;
+            if (visited > count) { throw failure(PdfOperationException.Code.INVALID_PDF); }
+            var streams = page.getContentStreams();
             int depth = 0;
             while (streams.hasNext()) {
                 var value = commands(streams.next().getCOSObject());
@@ -127,6 +130,7 @@ final class PdfPreflight {
             }
             if (depth != 0) { throw failure(PdfOperationException.Code.INVALID_PDF); }
         }
+        if (visited != count) { throw failure(PdfOperationException.Code.INVALID_PDF); }
         pageIndex = -1;
     }
 

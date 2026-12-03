@@ -79,10 +79,10 @@ class HtmlImportTest {
             assertEquals("outer", issue.location().cellPath().getFirst().tableId());
             var bytes = new ByteArrayOutputStream();
             DocumentConversion.from(imported.document()).prepare(new HtmlAdapter().conversionTarget()).to(bytes);
-            var policy = ProcessingPolicy.builder().defaultRule(action, Treatment.DEGRADE).feature("HTML_METADATA", action, Treatment.DISCARD).build();
+            var policy = ProcessingPolicy.builder().defaultRule(action, Treatment.DEGRADE).feature(ImportFeature.HTML_METADATA, action, Treatment.DISCARD).build();
             var reopened = HtmlImporter.builder().policy(policy).build().read(bytes.toString(StandardCharsets.UTF_8)).execute();
             assertEquals(3, ((Table) reopened.document().blocks().getFirst()).rows().getFirst().cells().getFirst().blocks().size());
-            var discard = HtmlImporter.builder().policy(ProcessingPolicy.builder().feature("TABLE_CELL_CONTAINER", action, Treatment.DISCARD).build())
+            var discard = HtmlImporter.builder().policy(ProcessingPolicy.builder().feature(ImportFeature.TABLE_CELL_CONTAINER, action, Treatment.DISCARD).build())
                     .build().read("<table><tr><td><div class='table-scroll'><table><tr><td>REMOVED</td></tr></table></div></td></tr></table>").execute();
             assertEquals("", ((Table) discard.document().blocks().getFirst()).rows().getFirst().cells().getFirst().text());
         }
@@ -95,7 +95,7 @@ class HtmlImportTest {
                 "<div class='table-scroll'><table><tr><td>T<script>x</script></td></tr></table></div>")) {
             for (var treatment : List.of(Treatment.DEGRADE, Treatment.DISCARD)) {
                 var policy = ProcessingPolicy.builder().defaultRule(Action.IGNORE, Treatment.DEGRADE)
-                        .feature("TABLE_CELL_CONTAINER", Action.IGNORE, treatment).build();
+                        .feature(ImportFeature.TABLE_CELL_CONTAINER, Action.IGNORE, treatment).build();
                 assertThrows(IllegalArgumentException.class, () -> HtmlImporter.builder().policy(policy).build()
                         .read("<table><tr><td>" + wrapper + "</td></tr></table>").execute());
             }
@@ -108,7 +108,7 @@ class HtmlImportTest {
     @Test void ownExplicitListMarkersNeverBecomeBodyTextAcrossThreeCycles() throws Exception {
         for (var action : List.of(Action.WARN, Action.IGNORE)) {
             var document = new HtmlImporter().read("<ul><li>BULLET</li></ul><ol start='7'><li>NUMBER</li></ol>").execute().document();
-            var policy = ProcessingPolicy.builder().defaultRule(action, Treatment.DEGRADE).feature("HTML_METADATA", action, Treatment.DISCARD).build();
+            var policy = ProcessingPolicy.builder().defaultRule(action, Treatment.DEGRADE).feature(ImportFeature.HTML_METADATA, action, Treatment.DISCARD).build();
             for (int round = 0; round < 3; round++) {
                 var bytes = new ByteArrayOutputStream(); DocumentConversion.from(document).policy(policy).prepare(new HtmlAdapter().conversionTarget()).to(bytes);
                 document = HtmlImporter.builder().policy(policy).build().read(bytes.toString(StandardCharsets.UTF_8)).execute().document();
@@ -150,7 +150,7 @@ class HtmlImportTest {
     @Test void exportedTableColumnGroupsCanBeReimportedWithoutDroppingCellsOrSpans() throws Exception {
         var source = new HtmlImporter().read("<table id='t'><tr><td>A</td><td>B</td></tr><tr><td colspan='2'>MERGED</td></tr></table>").execute();
         var bytes = new ByteArrayOutputStream(); DocumentConversion.from(source.document()).prepare(new HtmlAdapter().conversionTarget()).to(bytes);
-        var policy = ProcessingPolicy.builder().defaultRule(Action.WARN, Treatment.DEGRADE).feature("HTML_METADATA", Action.WARN, Treatment.DISCARD).build();
+        var policy = ProcessingPolicy.builder().defaultRule(Action.WARN, Treatment.DEGRADE).feature(ImportFeature.HTML_METADATA, Action.WARN, Treatment.DISCARD).build();
         var result = HtmlImporter.builder().policy(policy).build().read(bytes.toString(StandardCharsets.UTF_8)).execute();
         var table = result.document().blocks().stream().filter(Table.class::isInstance).map(Table.class::cast).findFirst().orElseThrow();
         assertEquals("MERGED", ((Paragraph) table.rows().get(1).cells().getFirst().blocks().getFirst()).text());
@@ -169,7 +169,7 @@ class HtmlImportTest {
             assertEquals("HEADER", table.rows().getFirst().cells().getFirst().text());
             assertEquals("BODY", table.rows().get(1).cells().getFirst().text());
             assertEquals(1, result.report().losses().size());
-            var discard = HtmlImporter.builder().policy(ProcessingPolicy.builder().feature("TABLE_HEADER_PARAGRAPH", action, Treatment.DISCARD).build())
+            var discard = HtmlImporter.builder().policy(ProcessingPolicy.builder().feature(ImportFeature.TABLE_HEADER_PARAGRAPH, action, Treatment.DISCARD).build())
                     .build().read(source).execute();
             assertEquals("", ((Table) discard.document().blocks().getFirst()).rows().getFirst().cells().getFirst().text());
         }
@@ -197,7 +197,7 @@ class HtmlImportTest {
         String html = encoded.toString(StandardCharsets.UTF_8);
         assertTrue(html.contains("Content-Security-Policy"));
         for (var action : List.of(Action.WARN, Action.IGNORE)) {
-            var policy = ProcessingPolicy.builder().defaultRule(action, Treatment.DEGRADE).feature("HTML_METADATA", action, Treatment.DISCARD).build();
+            var policy = ProcessingPolicy.builder().defaultRule(action, Treatment.DEGRADE).feature(ImportFeature.HTML_METADATA, action, Treatment.DISCARD).build();
             var result = HtmlImporter.builder().policy(policy).build().read(html).execute();
             assertEquals("VISIBLE-ROUNDTRIP", result.document().paragraphs().getFirst().text());
             assertTrue(result.report().losses().stream().anyMatch(issue -> issue.feature().equals("HTML_METADATA")));
@@ -288,17 +288,18 @@ class HtmlImportTest {
         assertThrows(ProcessingException.class, () -> new HtmlImporter().read(source).execute());
         var degraded = lenient(Action.WARN).read(source).execute();
         assertEquals("Before ALT After", ((Paragraph) degraded.document().blocks().getFirst()).text());
-        var discarded = HtmlImporter.builder().policy(ProcessingPolicy.builder().feature("IMAGE_RESOURCE", Action.IGNORE, Treatment.DISCARD).build()).build().read(source).execute();
+        var discarded = HtmlImporter.builder().policy(ProcessingPolicy.builder().feature(ImportFeature.IMAGE_RESOURCE, Action.IGNORE, Treatment.DISCARD).build()).build().read(source).execute();
         assertEquals("Before After", ((Paragraph) discarded.document().blocks().getFirst()).text());
         assertEquals(1, discarded.report().losses().size()); assertTrue(discarded.report().warnings().isEmpty());
     }
     @Test void imageBytesAltHyperlinkAndAspectRatioUseExplicitResources() throws Exception {
-        var bytes = image(); var image = new InlineImage(ImageResource.load(bytes), 12, 6, 0, "registered");
+        var bytes = image(); var image = new InlineImage(ImageResource.load(bytes), 12, 6, -1, "registered", "", 90);
         var builder = HtmlImporter.builder().image("local.png", image); var importer = builder.build();
         builder.image("local.png", image.toBuilder().width(1).build());
         var result = importer.read("<p><a href='https://example.org/a'><img src=local.png alt=Source width=32></a></p>").execute();
         var actual = ((Paragraph) result.document().blocks().getFirst()).images().getFirst().image();
         assertEquals(24, actual.width()); assertEquals(12, actual.height()); assertEquals("Source", actual.altText());
+        assertEquals(90, actual.rotation()); assertEquals(-1, actual.baselineShift());
         assertEquals("https://example.org/a", actual.hyperlink()); assertArrayEquals(bytes, actual.resource().bytes());
     }
     @Test void passiveRelativeLinksRequireExplicitBaseAndInternalLinksReportLoss() throws Exception {
@@ -327,7 +328,7 @@ class HtmlImportTest {
     @Test void hiddenTextNeedsExplicitDiscardAndPreserveCannotBeInvented() throws Exception {
         String source = "<p style='display:none'>Hidden</p><p>Visible</p>";
         assertThrows(ProcessingException.class, () -> new HtmlImporter().read(source).execute());
-        var policy = ProcessingPolicy.builder().feature("HIDDEN_CONTENT", Action.WARN, Treatment.DISCARD).build();
+        var policy = ProcessingPolicy.builder().feature(ImportFeature.HIDDEN_CONTENT, Action.WARN, Treatment.DISCARD).build();
         var result = HtmlImporter.builder().policy(policy).build().read(source).execute();
         assertEquals(1, result.document().blocks().size()); assertEquals(1, result.report().losses().size());
         var unavailable = ProcessingPolicy.builder().defaultRule(Action.IGNORE, Treatment.PRESERVE).build();
@@ -378,7 +379,7 @@ class HtmlImportTest {
     @Test void sourceRepairsAndHiddenBodyAreExplicitLosses() throws Exception {
         var failure = assertThrows(ProcessingException.class, () -> new HtmlImporter().read("<p>A</span>B</p>").execute());
         assertEquals("HTML_REPAIR", failure.issue().feature());
-        var policy = ProcessingPolicy.builder().feature("HIDDEN_CONTENT", Action.IGNORE, Treatment.DISCARD).build();
+        var policy = ProcessingPolicy.builder().feature(ImportFeature.HIDDEN_CONTENT, Action.IGNORE, Treatment.DISCARD).build();
         var result = HtmlImporter.builder().policy(policy).build().read("<body style='display:none'>Bare secret<p>More secret</p></body>").execute();
         assertTrue(result.document().blocks().isEmpty()); assertEquals(1, result.report().losses().size());
     }

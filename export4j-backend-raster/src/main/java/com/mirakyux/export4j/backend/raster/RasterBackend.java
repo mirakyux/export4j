@@ -19,6 +19,8 @@ import com.mirakyux.export4j.graphics.DocumentBackend;
 import com.mirakyux.export4j.graphics.FontFamily;
 import com.mirakyux.export4j.graphics.core.StaticBackendSupport;
 import com.mirakyux.export4j.model.DocumentMetadata;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy;
+import com.mirakyux.export4j.model.processing.ProcessingReport;
 
 /** PNG ZIP backend (page-00001.png etc.), plus single-page PNG API. Rejects interactive extras.
  * Resolution is explicit; at most 100 million output pixels per call. Caller owns streams. */
@@ -54,10 +56,16 @@ public final class RasterBackend implements DocumentBackend {
 
     public com.mirakyux.export4j.model.processing.ProcessingReport write(DisplayDocument document, OutputStream output,
             com.mirakyux.export4j.model.processing.ProcessingPolicy policy) throws IOException {
+        return writeForConversion(document, output, "PNG", policy);
+    }
+
+    @Override
+    public ProcessingReport writeForConversion(DisplayDocument document, OutputStream output,
+            String targetFormat, ProcessingPolicy policy) throws IOException {
         Objects.requireNonNull(output, "output");
         var pages = prepare(document);
-        var issues = com.mirakyux.export4j.graphics.core.GraphicsResources.colorIssues(pages, "PNG", Objects.requireNonNull(policy, "policy"));
-        try (var zip = new ZipOutputStream(new Borrowed(output))) {
+        var issues = com.mirakyux.export4j.graphics.core.GraphicsResources.colorIssues(pages, targetFormat, Objects.requireNonNull(policy, "policy"));
+        try (var zip = new BorrowedZip(output)) {
             for (int index = 0; index < pages.size(); index++) {
                 com.mirakyux.export4j.model.ExecutionContext.progress("PNG_PAGE", "", index, index, pages.size());
                 var entry = new ZipEntry(String.format(Locale.ROOT, "page-%05d.png", index + 1));
@@ -67,40 +75,46 @@ public final class RasterBackend implements DocumentBackend {
                 try { writePng(image, zip); } finally { image.flush(); }
                 zip.closeEntry();
             }
+            zip.finish();
         }
         return new com.mirakyux.export4j.model.processing.ProcessingReport(com.mirakyux.export4j.model.processing.ProcessingReport.Phase.ACTUAL, issues);
     }
 
     public void writePage(DisplayPage page, OutputStream output) throws IOException {
-        Objects.requireNonNull(output, "output");
-        var pages = prepare(new DisplayDocument(DocumentMetadata.EMPTY, List.of(page)));
-        com.mirakyux.export4j.graphics.core.GraphicsResources.colorIssues(pages, "PNG", com.mirakyux.export4j.model.processing.ProcessingPolicy.STRICT);
-        var image = render(pages.getFirst());
-        try { writePng(image, output); } finally { image.flush(); }
+        writePage(page, output, ProcessingPolicy.STRICT);
     }
 
     public com.mirakyux.export4j.model.processing.ProcessingReport writePage(DisplayPage page, OutputStream output,
             com.mirakyux.export4j.model.processing.ProcessingPolicy policy) throws IOException {
-        var pages = prepare(new DisplayDocument(DocumentMetadata.EMPTY, List.of(page)));
-        var issues = com.mirakyux.export4j.graphics.core.GraphicsResources.colorIssues(pages, "PNG", Objects.requireNonNull(policy, "policy"));
-        var image = render(pages.getFirst());
-        try { writePng(image, Objects.requireNonNull(output, "output")); } finally { image.flush(); }
-        return new com.mirakyux.export4j.model.processing.ProcessingReport(com.mirakyux.export4j.model.processing.ProcessingReport.Phase.ACTUAL, issues);
+        return writeSingle(new DisplayDocument(DocumentMetadata.EMPTY, List.of(page)), output, "PNG", policy);
     }
 
     /** A reusable backend for exactly one laid-out page as a standard PNG, using this DPI/fonts.
      * Rejects multiple pages, interactive extras and pixel overflow before writing any bytes.
      * Output is borrowed and is neither closed nor flushed. No pagination occurs in this backend. */
     public DocumentBackend singlePage() {
-        return (document, output) -> {
-            Objects.requireNonNull(document, "document"); Objects.requireNonNull(output, "output");
-            if (document.pages().size() != 1) { throw new IllegalArgumentException("single PNG requires exactly one page"); }
-            com.mirakyux.export4j.model.ExecutionContext.progress("PNG_PAGE", "", 0, 0, 1);
-            var prepared = prepare(document);
-            com.mirakyux.export4j.graphics.core.GraphicsResources.colorIssues(prepared, "PNG", com.mirakyux.export4j.model.processing.ProcessingPolicy.STRICT);
-            var image = render(prepared.getFirst());
-            try { writePng(image, new Borrowed(output)); } finally { image.flush(); }
+        return new DocumentBackend() {
+            @Override public void write(DisplayDocument document, OutputStream output) throws IOException {
+                writeForConversion(document, output, "PNG", ProcessingPolicy.STRICT);
+            }
+
+            @Override public ProcessingReport writeForConversion(DisplayDocument document, OutputStream output,
+                    String targetFormat, ProcessingPolicy policy) throws IOException {
+                if (document.pages().size() != 1) { throw new IllegalArgumentException("single PNG requires exactly one page"); }
+                com.mirakyux.export4j.model.ExecutionContext.progress("PNG_PAGE", "", 0, 0, 1);
+                return writeSingle(document, new Borrowed(Objects.requireNonNull(output, "output")), targetFormat, policy);
+            }
         };
+    }
+
+    private ProcessingReport writeSingle(DisplayDocument document, OutputStream output, String targetFormat,
+            ProcessingPolicy policy) throws IOException {
+        Objects.requireNonNull(output, "output");
+        var pages = prepare(document);
+        var issues = com.mirakyux.export4j.graphics.core.GraphicsResources.colorIssues(pages, targetFormat, Objects.requireNonNull(policy, "policy"));
+        var image = render(pages.getFirst());
+        try { writePng(image, output); } finally { image.flush(); }
+        return new ProcessingReport(ProcessingReport.Phase.ACTUAL, issues);
     }
 
     private List<DisplayPage> prepare(DisplayDocument document) {
@@ -128,5 +142,11 @@ public final class RasterBackend implements DocumentBackend {
         @Override public void write(byte[] bytes, int start, int length) throws IOException { out.write(bytes, start, length); }
         @Override public void close() { }
         @Override public void flush() { }
+    }
+
+    /** Finish explicitly after the last page. Release the compressor without writing on failure. */
+    private static final class BorrowedZip extends ZipOutputStream {
+        BorrowedZip(OutputStream output) { super(output); }
+        @Override public void close() { def.end(); }
     }
 }

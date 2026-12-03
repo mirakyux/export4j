@@ -11,11 +11,13 @@ import java.awt.Shape;
 import java.awt.font.FontRenderContext;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
+import java.awt.geom.Rectangle2D;
 import java.util.List;
 import org.scilab.forge.jlatexmath.AccentedAtom;
 import org.scilab.forge.jlatexmath.ArrayOfAtoms;
 import org.scilab.forge.jlatexmath.Atom;
 import org.scilab.forge.jlatexmath.BigOperatorAtom;
+import org.scilab.forge.jlatexmath.BoldAtom;
 import org.scilab.forge.jlatexmath.Box;
 import org.scilab.forge.jlatexmath.DefaultTeXFont;
 import org.scilab.forge.jlatexmath.FencedAtom;
@@ -93,7 +95,8 @@ final class TexExplicitText {
     }
 
     private Part scripted() {
-        Part base = primary();
+        char first = source.charAt(index);
+        Part base = first == '^' || first == '_' ? new Part(index, index, null) : primary();
         Part sub = null, sup = null;
         space();
         while (index < source.length() && (source.charAt(index) == '^' || source.charAt(index) == '_')) {
@@ -106,7 +109,8 @@ final class TexExplicitText {
         boolean explicit = base.explicit() != null || sub != null && sub.explicit() != null
                 || sup != null && sup.explicit() != null;
         if (!explicit || sub == null && sup == null) { return new Part(base.start(), index, base.explicit()); }
-        Atom value = atom(base), lower = sub == null ? null : atom(sub), upper = sup == null ? null : atom(sup);
+        Atom value = base.start() == base.end() ? new RowAtom(null) : atom(base);
+        Atom lower = sub == null ? null : atom(sub), upper = sup == null ? null : atom(sup);
         Atom result = value.getRightType() == TeXConstants.TYPE_BIG_OPERATOR
                 ? new BigOperatorAtom(value, lower, upper) : new ScriptsAtom(value, lower, upper);
         return new Part(base.start(), index, result);
@@ -129,8 +133,7 @@ final class TexExplicitText {
             case "sqrt" -> root();
             case "left" -> fence();
             case "begin" -> matrix();
-            case "mathrm", "mathit", "bar", "overline" -> wrapper(command);
-            default -> null;
+            default -> TexVectorSyntax.WRAPPERS.contains(command) ? wrapper(command) : null;
         };
         return new Part(start, index, explicit);
     }
@@ -173,9 +176,10 @@ final class TexExplicitText {
         return switch (command) {
             case "mathrm" -> new RomanAtom(atom(argument));
             case "mathit" -> new ItAtom(atom(argument));
-            case "bar" -> new AccentedAtom(atom(argument), "bar");
+            case "mathbf" -> new BoldAtom(new RomanAtom(atom(argument)));
             case "overline" -> new OverlinedAtom(atom(argument));
-            default -> throw new AssertionError(command);
+            case "underline" -> new Underline(atom(argument));
+            default -> new AccentedAtom(atom(argument), command);
         };
     }
 
@@ -190,6 +194,7 @@ final class TexExplicitText {
     private SymbolAtom delimiter() {
         space();
         char value = source.charAt(index++);
+        if (value == '|') { return SymbolAtom.get("vert"); }
         String name = value == '\\' ? command() : String.valueOf(value);
         return switch (name) {
             case "." -> null;
@@ -199,7 +204,7 @@ final class TexExplicitText {
             case "]" -> SymbolAtom.get("rsqbrack");
             case "{" -> SymbolAtom.get("lbrace");
             case "}" -> SymbolAtom.get("rbrace");
-            case "|" -> SymbolAtom.get("vert");
+            case "|", "lVert", "rVert" -> SymbolAtom.get("Vert");
             default -> SymbolAtom.get(name);
         };
     }
@@ -230,6 +235,9 @@ final class TexExplicitText {
         return switch (name) {
             case "pmatrix" -> new FencedAtom(result, SymbolAtom.get("lbrack"), SymbolAtom.get("rbrack"));
             case "bmatrix" -> new FencedAtom(result, SymbolAtom.get("lsqbrack"), SymbolAtom.get("rsqbrack"));
+            case "Bmatrix" -> new FencedAtom(result, SymbolAtom.get("lbrace"), SymbolAtom.get("rbrace"));
+            case "vmatrix" -> new FencedAtom(result, SymbolAtom.get("vert"), SymbolAtom.get("vert"));
+            case "Vmatrix" -> new FencedAtom(result, SymbolAtom.get("Vert"), SymbolAtom.get("Vert"));
             case "cases" -> new FencedAtom(result, SymbolAtom.get("lbrace"), null);
             default -> result;
         };
@@ -260,6 +268,33 @@ final class TexExplicitText {
     }
 
     private void space() { while (index < source.length() && " \t\r\n".indexOf(source.charAt(index)) >= 0) { index++; } }
+
+    /** The upstream underline atom is package-private. Keep the physical-text box on its
+     * baseline and place the rule using the surrounding TeX style's rule thickness. */
+    private static final class Underline extends Atom {
+        private final Atom base;
+
+        private Underline(Atom base) { this.base = base; }
+
+        @Override public Box createBox(TeXEnvironment environment) {
+            Box content = base.createBox(environment);
+            float rule = environment.getTeXFont().getDefaultRuleThickness(environment.getStyle());
+            return new Box() {
+                {
+                    width = content.getWidth();
+                    height = content.getHeight();
+                    depth = content.getDepth() + 5 * rule;
+                }
+
+                @Override public void draw(Graphics2D graphics, float x, float y) {
+                    content.draw(graphics, x, y);
+                    graphics.fill(new Rectangle2D.Float(x, y + content.getDepth() + 3 * rule, width, rule));
+                }
+
+                @Override public int getLastFontId() { return content.getLastFontId(); }
+            };
+        }
+    }
 
     private static final class OutlineAtom extends Atom {
         private final Shape outline;

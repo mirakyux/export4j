@@ -4,6 +4,7 @@ package consumer;
 import com.mirakyux.export4j.Export4j;
 import com.mirakyux.export4j.FontFamily;
 import com.mirakyux.export4j.font.FontSource;
+import com.mirakyux.export4j.math.MathContent;
 import com.mirakyux.export4j.math.api.MathException;
 import com.mirakyux.export4j.layout.core.DocumentLayoutException;
 import com.mirakyux.export4j.model.ContentOptions;
@@ -102,11 +103,11 @@ public final class EasyExportConsumer {
             requireResult(exporter.text(LITERAL).docx(output.resolve("text.docx")), 0);
 
             // A PDF-only formula must not be rejected by an unrelated DOCX support limit.
-            requireResult(exporter.markdown("VISUAL-ONLY $\\bar{x}$").pdf(output.resolve("visual-only.pdf")), 1);
+            requireResult(exporter.markdown("VISUAL-ONLY $\\dfrac{x}{y}$").pdf(output.resolve("visual-only.pdf")), 1);
             var protectedOutput = output.resolve("strict-native-rejection.bin");
             Files.writeString(protectedOutput, "old-target");
             try {
-                exporter.markdown("VISUAL-ONLY $\\bar{x}$").docx(protectedOutput);
+                exporter.markdown("VISUAL-ONLY $\\dfrac{x}{y}$").docx(protectedOutput);
                 throw new IllegalStateException("unsupported native mathematics was silently changed");
             } catch (MathException expected) {
                 if (expected.reason() != MathException.Reason.UNSUPPORTED_SYNTAX
@@ -129,7 +130,30 @@ public final class EasyExportConsumer {
                         .digest(Files.readAllBytes(starterJar)))));
         themeExports(latin, output.resolve("theme"));
         documentExports(latin, output);
+        nativeFormulaExport(latin, output);
         System.out.println("Generated configured-once PDF/DOCX source and XML examples in " + output);
+    }
+
+    private static void nativeFormulaExport(FontFamily latin, Path output) throws Exception {
+        String template = """
+                <document version="1" content-format="MARKDOWN" formulas="true">
+                  <each items="rows" as="row"><content id="body" source="row"/></each>
+                </document>
+                """;
+        String first = "Interval $\\textbf{CI}$ and sum $\\sum\\limits_{i=1}^n i$.";
+        String second = "Original source $\\unknown{x}$.";
+        try (var exporter = Export4j.builder(latin).formulaFallbacks(java.util.List.of(MathContent.Fallback.TEXT)).build()) {
+            var result = exporter.xml(template, Map.of("rows", java.util.List.of(first, second)))
+                    .docx(output.resolve("native-formulas.docx"));
+            if (result.formulas() != 3 || result.degradations().size() != 1) {
+                throw new IllegalStateException("native Word formula counts changed");
+            }
+            var location = result.degradations().getFirst().location();
+            if (!location.blockId().equals("body@1")
+                    || !second.substring(location.startUtf16(), location.endUtf16()).equals("$\\unknown{x}$")) {
+                throw new IllegalStateException("native Word degradation lost its bound source range");
+            }
+        }
     }
 
     private static void documentExports(FontFamily latin, Path output) throws Exception {

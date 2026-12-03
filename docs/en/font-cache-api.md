@@ -88,6 +88,6 @@ Clear/close remove idle entries; active entries are retired only after their bor
 
 Maintenance uses lazy daemon threads which stop when empty or closed. They perform only idle cleanup, inherit no request thread-local state or context class loader, and never run document parsing, layout or output. Idle deadlines remain subject to JVM scheduling.
 
-Expiration releases cache references. Faces, font groups, engines and active exports still held by the application remain usable. JVM collection determines when heap is reclaimed; no `System.gc()` or immediate RSS reduction is promised. The optional math module's five fixed fonts and upstream internal caches have separate lifetimes.
+Expiration releases cache references. Faces, font groups, engines and active exports still held by the application remain usable. JVM collection determines when heap is reclaimed; no `System.gc()` or immediate RSS reduction is promised. The optional math module caches the fonts shipped with the pinned JLaTeXMath version independently of these pools.
 
 The pool covers horizontal static TrueType programs; CFF, TTC, variable/color fonts and other paths retain their existing contracts. See [verification (Chinese)](../verification/font-cache.md) and [ADR-0114 (Chinese)](../adr/0114-idle-expiring-font-caches.md).

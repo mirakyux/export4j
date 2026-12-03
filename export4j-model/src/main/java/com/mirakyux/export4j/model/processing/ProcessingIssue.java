@@ -31,6 +31,8 @@ public record ProcessingIssue(String stage, String sourceFormat, String targetFo
         Objects.requireNonNull(reason, "reason"); Objects.requireNonNull(action, "action");
         Objects.requireNonNull(treatment, "treatment"); effects = List.copyOf(effects);
     }
+    /** Tests whether this diagnostic reports the given adapter feature. */
+    public boolean isFeature(ProcessingFeature candidate) { return feature.equals(candidate.name()); }
     public boolean warning() { return action == ProcessingPolicy.Action.WARN; }
     public boolean lossy() {
         return treatment == ProcessingPolicy.Treatment.DEGRADE || treatment == ProcessingPolicy.Treatment.DISCARD;

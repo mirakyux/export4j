@@ -9,7 +9,6 @@ import com.mirakyux.export4j.model.ColumnWidth;
 import com.mirakyux.export4j.model.Document;
 import com.mirakyux.export4j.model.ExternalDestination;
 import com.mirakyux.export4j.model.InlineContent;
-import com.mirakyux.export4j.model.InlineImage;
 import com.mirakyux.export4j.model.InlineVector;
 import com.mirakyux.export4j.model.InlineStyle;
 import com.mirakyux.export4j.model.InlineText;
@@ -111,7 +110,7 @@ final class MarkdownImportMapper {
         } else if (node instanceof ListBlock list) {
             list(list, output, quoteDepth, listDepth + 1, list instanceof OrderedList ? id : "", 0);
         } else if (node instanceof BlockQuote) {
-            if (loss("BLOCK_QUOTE", location, "model has no block quote container", "QUOTE_CONTAINER_FLATTENED") == Treatment.DEGRADE) {
+            if (loss(ImportFeature.BLOCK_QUOTE, location, "model has no block quote container", "QUOTE_CONTAINER_FLATTENED") == Treatment.DEGRADE) {
                 blocks(node, output, quoteDepth + 1, listDepth);
             }
         } else if (node instanceof FencedCodeBlock code) {
@@ -125,14 +124,14 @@ final class MarkdownImportMapper {
             } else { table(node, id, location, output); }
         }
         else if (node instanceof ThematicBreak) {
-            if (loss("THEMATIC_BREAK", location, "model has no semantic thematic break", "RULE_REPLACED_WITH_TEXT") == Treatment.DEGRADE) {
+            if (loss(ImportFeature.THEMATIC_BREAK, location, "model has no semantic thematic break", "RULE_REPLACED_WITH_TEXT") == Treatment.DEGRADE) {
                 state.text(5); output.add(new Paragraph(id, "-----", format));
             }
         } else if (node instanceof HtmlBlock html) {
-            if (loss("RAW_HTML", location, "raw HTML is not interpreted by Markdown import", "HTML_RENDERED_AS_LITERAL_TEXT") == Treatment.DEGRADE) {
+            if (loss(ImportFeature.RAW_HTML, location, "raw HTML is not interpreted by Markdown import", "HTML_RENDERED_AS_LITERAL_TEXT") == Treatment.DEGRADE) {
                 state.text(html.getLiteral().length()); output.add(new Paragraph(id, html.getLiteral(), format));
             }
-        } else { state.unsupported("UNSUPPORTED_NODE", location, "unsupported Markdown block", List.of("CONTENT_REMOVED"), Treatment.DISCARD); }
+        } else { state.unsupported(ImportFeature.UNSUPPORTED_NODE, location, "unsupported Markdown block", List.of("CONTENT_REMOVED"), Treatment.DISCARD); }
     }
     private void list(ListBlock list, List<Block> output, int quoteDepth, int visualDepth, String orderedId, int orderedDepth) {
         if (visualDepth > 9) { throw new IllegalArgumentException("Markdown list nesting exceeds model limit"); }
@@ -141,7 +140,7 @@ final class MarkdownImportMapper {
         String effectiveId = ordered && orderedId.isEmpty() ? state.id() : orderedId;
         int firstNumber = ordered ? ((OrderedList) list).getMarkerStartNumber() : 1;
         if (ordered && firstNumber == 0) {
-            if (loss("NUMBERING_START", location(list, effectiveId, List.of()), "model numbering starts at one", "ZERO_START_RENUMBERED_TO_ONE") == Treatment.DISCARD) { return; }
+            if (loss(ImportFeature.NUMBERING_START, location(list, effectiveId, List.of()), "model numbering starts at one", "ZERO_START_RENUMBERED_TO_ONE") == Treatment.DISCARD) { return; }
             firstNumber = 1;
         }
         int index = 0;
@@ -151,7 +150,7 @@ final class MarkdownImportMapper {
             state.work(1); String id = state.id(); var location = location(item, id, List.of());
             Node paragraph = item.getFirstChild();
             if (!(paragraph instanceof org.commonmark.node.Paragraph)) {
-                if (loss("LIST_ITEM_STRUCTURE", location, "list item has no initial paragraph", "LIST_ITEM_CONTAINER_FLATTENED") == Treatment.DEGRADE) {
+                if (loss(ImportFeature.LIST_ITEM_STRUCTURE, location, "list item has no initial paragraph", "LIST_ITEM_CONTAINER_FLATTENED") == Treatment.DEGRADE) {
                     blocks(item, output, quoteDepth, visualDepth);
                 }
                 index++; restart = true; continue;
@@ -160,7 +159,7 @@ final class MarkdownImportMapper {
             var format = indent(importer.format, (quoteDepth + (ordered ? visualDepth - numberDepth : 0)) * 18);
             var runs = inlines(paragraph, context(format), location(paragraph, id, List.of()));
             if (paragraph.getFirstChild() instanceof Text text && text.getLiteral().matches("(?s)^\\[[ xX]\\](?:[ \\t].*|$)")) {
-                if (loss("TASK_LIST", location, "model has no task checkbox semantics", "TASK_STATE_RETAINED_AS_LITERAL_TEXT") == Treatment.DISCARD) {
+                if (loss(ImportFeature.TASK_LIST, location, "model has no task checkbox semantics", "TASK_STATE_RETAINED_AS_LITERAL_TEXT") == Treatment.DISCARD) {
                     index++; restart = true; continue;
                 }
             }
@@ -176,7 +175,7 @@ final class MarkdownImportMapper {
                     list(nested, output, quoteDepth, visualDepth + 1, effectiveId, numberDepth);
                 } else {
                     var childLocation = location(child, id, List.of());
-                    if (loss("LIST_ITEM_STRUCTURE", childLocation, "model does not retain multi-block list item containers", "LIST_ITEM_CONTAINER_FLATTENED") == Treatment.DEGRADE) {
+                    if (loss(ImportFeature.LIST_ITEM_STRUCTURE, childLocation, "model does not retain multi-block list item containers", "LIST_ITEM_CONTAINER_FLATTENED") == Treatment.DEGRADE) {
                         block(child, output, quoteDepth, visualDepth);
                     }
                 }
@@ -258,28 +257,35 @@ final class MarkdownImportMapper {
                 text(output, code.getLiteral(), new Context(style, context.link(), false, false));
             } else if (node instanceof Link link) {
                 String destination = link(link.getDestination(), at);
-                if (link.getTitle() != null && !link.getTitle().isEmpty()) { loss("LINK_TITLE", at, "model has no hyperlink title", "LINK_TITLE_REMOVED"); }
+                if (link.getTitle() != null && !link.getTitle().isEmpty()) { loss(ImportFeature.LINK_TITLE, at, "model has no hyperlink title", "LINK_TITLE_REMOVED"); }
                 output.addAll(inlines(node, new Context(context.style(), destination, context.strong(), context.emphasis(), context.baseRole()), at));
             } else if (node instanceof Image image) {
                 var resource = importer.images.get(image.getDestination());
                 var vector = importer.vectors.get(image.getDestination());
                 String alt = plain(image);
                 if (vector != null) {
-                    if (image.getTitle() != null && !image.getTitle().isEmpty()) { loss("IMAGE_TITLE", at, "model has no image title", "IMAGE_TITLE_REMOVED"); }
+                    if (image.getTitle() != null && !image.getTitle().isEmpty()) { loss(ImportFeature.IMAGE_TITLE, at, "model has no image title", "IMAGE_TITLE_REMOVED"); }
                     String target = context.link().isEmpty() ? vector.hyperlink() : context.link();
                     if (state.content != null) { state.content.vector(vector); }
                     state.text(1); state.work(vector.resource().segmentCount() + vector.logicalText().length());
                     output.add(new InlineVector(vector.resource(), vector.logicalText(), vector.rgb(), target));
                 } else if (resource == null) {
-                    if (loss("IMAGE_RESOURCE", at, "image is not explicitly registered", "IMAGE_REPLACED_WITH_ALT_TEXT") == Treatment.DEGRADE) { text(output, alt, context); }
+                    if (state.content != null) { ImportSupport.imageDestination(image.getDestination()); }
+                    if (state.missingImage(at) == Treatment.DEGRADE) {
+                        if (state.missingImagePlaceholder == null) { text(output, alt, context); }
+                        else {
+                            state.text(1);
+                            output.add(state.missingImagePlaceholder.toBuilder().altText(alt).hyperlink(context.link()).build());
+                        }
+                    }
                 } else {
-                    if (image.getTitle() != null && !image.getTitle().isEmpty()) { loss("IMAGE_TITLE", at, "model has no image title", "IMAGE_TITLE_REMOVED"); }
-                    state.text(1); output.add(new InlineImage(resource.resource(), resource.width(), resource.height(), resource.baselineShift(), alt, context.link()));
+                    if (image.getTitle() != null && !image.getTitle().isEmpty()) { loss(ImportFeature.IMAGE_TITLE, at, "model has no image title", "IMAGE_TITLE_REMOVED"); }
+                    state.text(1); output.add(resource.toBuilder().altText(alt).hyperlink(context.link()).build());
                 }
             } else if (node instanceof HtmlInline html) {
                 if (html.getLiteral().matches("(?i)<br\\s*/?>")) { text(output, "\n", context); }
-                else if (loss("RAW_HTML", at, "raw inline HTML is not interpreted", "HTML_RENDERED_AS_LITERAL_TEXT") == Treatment.DEGRADE) { text(output, html.getLiteral(), context); }
-            } else { state.unsupported("UNSUPPORTED_NODE", at, "unsupported Markdown inline node", List.of("CONTENT_REMOVED"), Treatment.DISCARD); }
+                else if (loss(ImportFeature.RAW_HTML, at, "raw inline HTML is not interpreted", "HTML_RENDERED_AS_LITERAL_TEXT") == Treatment.DEGRADE) { text(output, html.getLiteral(), context); }
+            } else { state.unsupported(ImportFeature.UNSUPPORTED_NODE, at, "unsupported Markdown inline node", List.of("CONTENT_REMOVED"), Treatment.DISCARD); }
         }
         return List.copyOf(output);
     }
@@ -304,7 +310,9 @@ final class MarkdownImportMapper {
         var uri = safeLink(raw);
         if (!uri.isAbsolute() && importer.baseUri != null && !raw.startsWith("#")) { uri = importer.baseUri.resolve(uri); }
         if (!uri.isAbsolute()) {
-            loss("RELATIVE_LINK", location, "relative/internal link has no model destination", "LINK_TARGET_REMOVED"); return "";
+            state.unsupported(ImportFeature.RELATIVE_LINK, location, "relative/internal link has no model destination",
+                    List.of("LINK_TARGET_REMOVED"), Treatment.DEGRADE, Treatment.DISCARD);
+            return "";
         }
         try { return new ExternalDestination(uri.toString()).uri(); }
         catch (IllegalArgumentException invalid) { throw new IllegalArgumentException("invalid or unsafe Markdown hyperlink"); }
@@ -321,8 +329,8 @@ final class MarkdownImportMapper {
             return uri;
         } catch (IllegalArgumentException invalid) { throw new IllegalArgumentException("invalid or unsafe Markdown hyperlink"); }
     }
-    private Treatment loss(String feature, ProcessingIssue.Location location, String reason, String effect) {
-        boolean discard = state.policy.resolve("MARKDOWN", feature, "IMPORT").treatment() == Treatment.DISCARD;
+    private Treatment loss(ImportFeature feature, ProcessingIssue.Location location, String reason, String effect) {
+        boolean discard = state.rule(feature).treatment() == Treatment.DISCARD;
         return state.unsupported(feature, location, reason, List.of(discard ? "CONTENT_REMOVED" : effect), Treatment.DEGRADE, Treatment.DISCARD);
     }
     private Context context(InlineStyle style) {

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.mirakyux.export4j.backend.pdf;
 
+import com.mirakyux.export4j.components.DocumentEngine;
+import com.mirakyux.export4j.font.FontGroup;
+import com.mirakyux.export4j.font.TrueTypeFontLoader;
 import com.mirakyux.export4j.graphics.AffineTransform;
 import com.mirakyux.export4j.graphics.BlendMode;
 import com.mirakyux.export4j.graphics.CmykColor;
@@ -15,8 +18,14 @@ import com.mirakyux.export4j.graphics.RgbImage;
 import com.mirakyux.export4j.graphics.SpotColor;
 import com.mirakyux.export4j.graphics.VectorPath;
 import com.mirakyux.export4j.graphics.core.DisplayListBuilder;
+import com.mirakyux.export4j.layout.ComponentLayout;
+import com.mirakyux.export4j.layout.core.ComponentBlock;
+import com.mirakyux.export4j.model.Document;
 import com.mirakyux.export4j.model.DocumentMetadata;
 import com.mirakyux.export4j.model.PageSize;
+import com.mirakyux.export4j.model.processing.DocumentConversion;
+import com.mirakyux.export4j.model.processing.ProcessingIssue;
+import com.mirakyux.export4j.model.processing.ProcessingPolicy;
 import java.io.ByteArrayOutputStream;
 import java.util.List;
 import org.apache.pdfbox.Loader;
@@ -51,6 +60,30 @@ class PdfAdvancedPaintTest {
             assertTrue((image.getRGB(3, 45) >> 8 & 255) > 240, "transparent red stop must reveal white");
             assertTrue((image.getRGB(115, 45) & 255) > 240);
             assertNotEquals(image.getRGB(55, 73), image.getRGB(80, 73));
+        }
+    }
+
+    @Test void conversionReturnsBothGlyphAndBackendLossesUnderTheTargetFormat() throws Exception {
+        var paint = new Paint.Linear(new Point(0, 0), new Point(30, 0),
+                List.of(new Paint.Stop(0, RED), new Paint.Stop(1, new CmykColor(1, 0, 0, 0))));
+        var fill = new DrawCommand.PaintFill(rect(0, 0, 30, 30), paint, DrawCommand.FillRule.NONZERO);
+        var document = Document.builder().paragraph("source", "A\uDBFF\uDFFF")
+                .block(id -> new ComponentBlock(id, ctx -> new ComponentLayout(30, 30, 0, List.of(fill), List.of()))).build();
+        try (var font = getClass().getResourceAsStream("/fonts/LiberationSans-Regular.ttf")) {
+            var engine = DocumentEngine.builder(FontGroup.placeholder(
+                    List.of(TrueTypeFontLoader.load(font, TrueTypeFontLoader.DEFAULT_MAX_BYTES)), '?')).build();
+            var target = engine.conversionTarget("print-proof", new PdfBackend());
+            var policy = ProcessingPolicy.builder().format(target.format(), ProcessingPolicy.Action.WARN, ProcessingPolicy.Treatment.DEGRADE).build();
+            var prepared = DocumentConversion.from(document).policy(policy).prepare(target);
+            var encoded = new ByteArrayOutputStream();
+            var reports = prepared.to(encoded).report();
+            assertEquals(List.of("MISSING_GLYPH_REPLACED", "gradient-color-space"),
+                    reports.warnings().stream().map(ProcessingIssue::feature).toList());
+            assertTrue(reports.issues().stream().allMatch(issue -> issue.targetFormat().equals(target.format())));
+            assertEquals(reports.issues(), prepared.preview().issues());
+            try (var pdf = Loader.loadPDF(encoded.toByteArray())) {
+                assertTrue(pdf.getPage(0).getResources().getShadingNames().iterator().hasNext());
+            }
         }
     }
     @Test void isolatedGroupCompositesOverlapOnceAndNativeTileResourcesAreApplied() throws Exception {

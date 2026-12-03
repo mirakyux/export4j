@@ -11,7 +11,7 @@ Export4j 是面向报告、发票、表单和结构化文档的开源 **Java PDF
 
 可导入明确子集内的 PDF、DOCX、HTML 和 Markdown 内容，编辑后转换为其他格式，并对不兼容特性执行明确策略。可保存 XML 模板，也可恢复已保存的受支持文档模型，继续编辑与导出。
 
-**候选版本 `0.1.0-rc.4`** 已发布到 Maven Central。API 在稳定版前仍可能调整。[Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.4) · [发布说明与 RC3 迁移](docs/releases/0.1.0-rc.4.md) · [格式限制](#格式支持与限制)
+**从 Maven Central 安装 `0.1.0-rc.4`。** API 在稳定版前仍可能调整。试用 RC5 请参照本地候选说明。[Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.4) · [RC4 发布与迁移说明](docs/releases/0.1.0-rc.4.md) · [RC5 候选说明](docs/releases/0.1.0-rc.5.md)
 
 ## 目录
 
@@ -43,11 +43,21 @@ Export4j 是面向报告、发票、表单和结构化文档的开源 **Java PDF
 | PDF 安全与标准 | AES-256、选定 PDF/A 等级、PDF/UA-1 及 PAdES B／T／LT／LTA；密钥、信任和验证资料显式提供 |
 | 大文档 | 流式长表、用于总数／引用的显式重放、可选磁盘索引 PDF、执行预算、取消及原子文件输出 |
 
-RC4 提供统一的 PDF／DOCX 导出入口、Map／DTO／record 的直接 XML 绑定、按块配置、有界字体缓存和可选公式解析。[当前状态](docs/current-status.md) · [API 索引](docs/README.md)
-
 ## 快速开始
 
-使用 **JDK 21**。统一入口只需一个依赖。Maven 项目添加 `com.mirakyux.export4j:export4j-starter:0.1.0-rc.4`。
+使用 **JDK 21**。从纯文本、Markdown、HTML 或 XML 模板导出 PDF／DOCX，添加 `export4j-starter` 即可。已有 Java `Document` 时，只导出 PDF 可用 `export4j-starter-pdf`，只导出 DOCX 可用 `export4j-adapter-docx`。[依赖选择](docs/easy-export-api.md#按输出格式选择依赖)
+
+Maven：
+
+```xml
+<dependency>
+  <groupId>com.mirakyux.export4j</groupId>
+  <artifactId>export4j-starter</artifactId>
+  <version>0.1.0-rc.4</version>
+</dependency>
+```
+
+Gradle Kotlin DSL：
 
 ```kotlin
 repositories { mavenCentral() }
@@ -71,7 +81,7 @@ public class StarterExample {
 }
 ```
 
-PDF 示例使用本机已安装字体，运行环境需有覆盖正文字符的字体。需要跨机器复现 PDF 版式时，可显式提供字体。普通 DOCX 声明字体族，阅读端从已安装字体中选择。已有 Java `Document` 时，可分别使用 `export4j-starter-pdf` 和 `export4j-adapter-docx` 导出 PDF 与 DOCX。[统一入口指南](docs/easy-export-api.md)
+PDF 示例需要本机安装覆盖正文字符的字体。需要跨机器复现 PDF 版式时，请显式配置字体。DOCX 声明字体族，由阅读器选择可用字体。[统一入口指南](docs/easy-export-api.md)
 
 ### DocumentEngine 示例依赖
 

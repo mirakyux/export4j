@@ -10,9 +10,9 @@ from zipfile import ZipFile
 from PIL import Image
 from pypdf import PdfReader
 from verify_advanced_pdf import difference, render_pdfium, render_poppler, require
-from verify_inline_images import image_boxes
+from verify_inline_images import compose, image_boxes
 from verify_multi_floats import pdf_geometry
-from verify_production import actual_text, contact_sheet
+from verify_production import actual_text, contact_sheet, extracted
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "examples/build/inline-fields"
@@ -59,19 +59,34 @@ def check_notes(reader):
     return {"pages": 3, "bodyLines": 15, "noteMarkerPages": [0, 2], "images": 1}
 
 
-def check_tables(reader):
+def check_tables(reader, path):
     require(len(reader.pages) == 4, "table fields must retain contents, two split-cell pages and restarted target")
     expected = ["HEADER page=2 total=4", "TARGET=7 Figure 1",
-                *[f"CELL-{i:02d} page=2" for i in range(1, 7)], "\ufffc MEDIA",
+                *[f"CELL-{i:02d} page=2" for i in range(1, 7)], "\ufffc",
                 "HEADER page=3 total=4", "TARGET=7 Figure 1",
                 *[f"CELL-{i:02d} page=3" + (" LINK" if i == 12 else "") for i in range(7, 13)]]
     require(actual_text(reader) == expected, "table field values, repeated headers or split-cell source differ")
+    # The image has its own ActualText marker. Its adjacent text is a searchable native glyph run.
+    require(" ".join(extracted(path).split()).count("\ufffc MEDIA") == 1, "image and native caption source order differs")
+    native_media = []
+    for page_index, page in enumerate(reader.pages):
+        def visit(text, cm, tm, font, size):
+            if "MEDIA" in text:
+                x, y = compose(cm, tm)[4:]
+                native_media.append((text, page_index, x, float(page.mediabox.height) - y))
+        page.extract_text(visitor_text=visit)
+    require(len(native_media) == 1, "native cell text missing or repeated")
+    text, page_index, x, baseline = native_media[0]
+    require(text == " MEDIA" and page_index == 1 and abs(x - 212) < .003 and abs(baseline - 87) < .003,
+            "native cell text moved away from its image or changed")
     _, lines, _ = pdf_geometry(reader, 22)
     geometry = [(1, 23, 45), (1, 198, 45), *[(1, 23, 73 + i * 22) for i in range(6)], (1, 198, 73),
                 (2, 23, 23), (2, 198, 23), *[(2, 23, 51 + i * 22) for i in range(6)]]
     require(len(lines) == len(geometry), "unexpected table line count or extra wrapping")
     for line, (page, x, y) in zip(lines, geometry, strict=True):
-        require(line["page"] == page and abs(line["x"] - x) < .003 and abs(line["y"] - y) < .003,
+        # pdf_geometry uses the 22 pt line height. The image marker describes the 14 pt image box.
+        top = line["y"] + (22 - 14) * .8 if line["source"] == "\ufffc" else line["y"]
+        require(line["page"] == page and abs(line["x"] - x) < .003 and abs(top - y) < .003,
                 "table line moved after final field resolution")
     for page_index, top in [(1, 45), (2, 23)]:
         annotations = [item.get_object() for item in reader.pages[page_index].get("/Annots", [])]
@@ -91,7 +106,8 @@ def check_tables(reader):
     require(x0 >= 23 + 108.398 - .003 and x1 <= 192 and abs(240 - y1 - 161) < .003 and abs(y1 - y0 - 22) < .003,
             "external link uses generated-value offsets instead of original marker geometry")
     images = image_boxes(reader)
-    require(len(images) == 1 and images[0]["page"] == 1 and abs(images[0]["width"] - 14) < .003
+    require(len(images) == 1 and images[0]["page"] == 1 and abs(images[0]["x"] - 198) < .003
+            and abs(images[0]["y"] - 73) < .003 and abs(images[0]["width"] - 14) < .003
             and abs(images[0]["height"] - 14) < .003, "cell image duplicated or lost on continuation")
     require(len(reader.pages[0].get("/Annots", [])) == 1, "table contents link missing")
     return {"pages": 4, "bodyLines": 17, "headerOccurrences": 2, "cellLines": 12, "inlineLinks": 4, "externalLinks": 1, "images": 1}
@@ -109,14 +125,17 @@ def main():
         elif name == "notes":
             result = check_notes(reader)
         elif name == "tables":
-            result = check_tables(reader)
+            result = check_tables(reader, path)
         else:
             require(actual_text(reader) == ["中文 العربية 1 a\u0301 / 1 fin"], "bidi/combining source or field values differ")
             result = {"pages": 1, "bodyLines": 1}
         svg = ET.parse(FIXTURES / f"{name}.svg").getroot()
         ns = "{http://www.w3.org/2000/svg}"
         logical = [g.get("aria-label") for g in svg.iter(f"{ns}g")]
-        require([v for v in logical if v in set(actual_text(reader))] == actual_text(reader), "SVG resolved logical text differs")
+        expected_labels = actual_text(reader)
+        if name == "tables":
+            expected_labels.insert(expected_labels.index("\ufffc") + 1, " MEDIA")
+        require([v for v in logical if v in expected_labels] == expected_labels, "SVG resolved logical text differs")
         require(len(svg.findall(f"{ns}svg")) == page_count, "SVG page count differs")
         target = OUTPUT / name
         poppler = render_poppler(path, target / "poppler")
