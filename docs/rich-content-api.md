@@ -60,7 +60,7 @@ TEXT 同时保留该公式实际宿主的字体角色、字号、颜色、基线
 
 文字子集为 BMP 内从左到右的 Latin、汉字、假名、韩文、希腊文和西里尔文字及常用数字／标点；不支持组合字符、复杂脚本、补充平面字符或方向控制。缺字明确失败，不搜索系统字体，不注册全局字体，也不改写上游字体映射。数学符号仍使用随数学模块提供的固定字体；裸中文不因此成为数学语法。
 
-例如 `(\bar{x} \pm s) / \text{岁}` 可通过上述显式字体生成真实轮廓。RC5 候选版可以将 `\bar` 写成 Word 原生重音，并将 `\overline`／`\underline` 写成原生划线。发布版 RC4 将 `\bar`／`\overline` 输出到 Word 时，需要为该目标声明适用的降级候选。轮廓入口可直接使用 `TexMath.vector(tex, options, textFonts)`，源内容入口可使用 `TexMath.processor(options, textFonts)`。 [公式支持范围](math-api.md)
+例如 `(\bar{x} \pm s) / \text{岁}` 可通过上述显式字体生成真实轮廓。RC5可以将 `\bar` 写成 Word 原生重音，并将 `\overline`／`\underline` 写成原生划线。RC4 将 `\bar`／`\overline` 输出到 Word 时，需要为该目标声明适用的降级候选。轮廓入口可直接使用 `TexMath.vector(tex, options, textFonts)`，源内容入口可使用 `TexMath.processor(options, textFonts)`。 [公式支持范围](math-api.md)
 
 `MathTextFonts` 仅保留编码字节的私有快照，不永久保留解析字体。每次含文字组的矢量准备在调用内解析，每份至多一次，结束后局部字体即可释放；这不是跨公式解析缓存。`MathContent`／processor 会持有传入配置，其字节随配置存活，需释放这些调用方引用才可回收；正文 `FontFaceCache` 的到期不会释放该配置。
 

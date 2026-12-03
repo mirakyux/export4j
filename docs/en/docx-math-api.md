@@ -77,8 +77,8 @@ public final class NativeFraction {
 | `Delimiter` | Opening/closing/separator characters, ordered arguments, growth and shape; `m:d`, including one-sided delimiters for piecewise functions |
 | `Function` | Function-name subtree and argument, `m:func`; names may themselves contain superscripts |
 | `LowerLimit`, `UpperLimit` | Base and limit expression, `m:limLow` / `m:limUpp` |
-| `Accent` | One accent character and its base. The RC5 candidate reads and writes `m:acc`. The omitted accent defaults to a combining circumflex |
-| `Bar` | A line spanning the base above or below. The RC5 candidate reads and writes `m:bar`. The omitted position defaults to below |
+| `Accent` | One accent character and its base. RC5 reads and writes `m:acc`. The omitted accent defaults to a combining circumflex |
+| `Bar` | A line spanning the base above or below. RC5 reads and writes `m:bar`. The omitted position defaults to below |
 
 `Run` requires valid Unicode, rejecting control characters and isolated surrogates. Styles are italic, upright, bold, bold italic or ordinary text. `fontSize=0` inherits the host paragraph; otherwise it is in points, must be a half-point multiple and cannot exceed 144 pt. `rgb=0` uses the default color; other values are 24-bit RGB.
 

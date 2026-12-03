@@ -2,11 +2,11 @@
 
 `export4j-math` 提供受限 TeX 转换和 Markdown 公式识别。使用端不用维护公式正则、Java2D 轮廓捕获或 TeX→OMML 转换器。该模块按需引入，核心模型、普通 Markdown 导入和输出后端不依赖公式库。
 
-公式模块自 `0.1.0-rc.4` 提供。下文标明的 RC5 公式子集属于本地候选版。发布版用法见 [RC4 说明](releases/0.1.0-rc.4.md)。
+公式模块自 `0.1.0-rc.4` 提供。RC5 扩展了内置公式子集。[从 RC4 升级](releases/0.1.0-rc.5.md#从-rc4-升级)
 
 ## 从 Markdown 导出 PDF 和 Word
 
-引入 `com.mirakyux.export4j:export4j-starter` 后，`Export4j` 会识别 Markdown 中的公式。以下源文本可用于已发布的 RC4 及 RC5 候选版。PDF 生成矢量公式，DOCX 生成原生可编辑公式。
+引入 `com.mirakyux.export4j:export4j-starter` 后，`Export4j` 会识别 Markdown 中的公式。PDF 生成矢量公式，DOCX 生成原生可编辑公式。
 
 ```java
 import com.mirakyux.export4j.Export4j;
@@ -37,7 +37,7 @@ PDF 正文使用可用的本机字体。需要固定字体、混合 HTML 表格�
 
 ```kotlin
 dependencies {
-    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.4"))
+    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.5"))
     implementation("com.mirakyux.export4j:export4j-math")
 }
 ```
@@ -101,7 +101,7 @@ new DocxAdapter().writeMath(wordInput.document(), output);
 
 ## 支持子集
 
-下表适用于 RC5 候选版。空基底公式可直接使用 `^{14}`、`_2` 和组合脚标。PDF 排版原始 TeX，DOCX 生成含空基底和上下标的可编辑 OMML。
+下表适用于 RC5。空基底公式可直接使用 `^{14}`、`_2` 和组合脚标。PDF 排版原始 TeX，DOCX 生成含空基底和上下标的可编辑 OMML。
 
 | 语法 | 矢量 | Word 原生 |
 | --- | --- | --- |

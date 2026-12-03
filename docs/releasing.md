@@ -1,8 +1,8 @@
 # 版本与发布规范
 
-`0.1.0-rc.4` 已发布到 Maven Central，包含 29 个库和 BOM。当前尚无稳定版。开发构建默认使用 `0.1.0-SNAPSHOT`。
+`0.1.0-rc.5` 已发布到 Maven Central，包含 29 个库和 BOM。当前尚无稳定版。开发构建默认使用 `0.1.0-SNAPSHOT`。
 
-RC5 已完成本地候选验收，尚待正式发布。功能变化、迁移步骤和验证结果见 [RC4 说明](releases/0.1.0-rc.4.md)及 [RC5 候选说明](releases/0.1.0-rc.5.md)。发布工作流会将 `docs/releases/<版本>.md` 并入对应的 GitHub Release 正文。
+API 变化、迁移步骤和输出验收见 [RC5 发布说明](releases/0.1.0-rc.5.md)。发布工作流会将 `docs/releases/<版本>.md` 并入对应的 GitHub Release 正文。
 
 | 任务 | 阅读入口 |
 | --- | --- |
@@ -12,6 +12,8 @@ RC5 已完成本地候选验收，尚待正式发布。功能变化、迁移步�
 | 核对已完成的发布 | [已发布候选记录](#已发布候选记录) |
 
 ## 已发布候选记录
+
+[RC5 GitHub Release](https://github.com/mirakyux/export4j/releases/tag/v0.1.0-rc.5) 的标签指向构建提交 `d1fbb25e96272c0c28729405801b52645f6cdba0`。[正式发布运行](https://github.com/mirakyux/export4j/actions/runs/47019311853)从 Maven Central 核对了 147 项签名制品。Gradle 元数据和仅 POM 两条隔离消费路径均解析了同版的 29 个库与 BOM。[远端制品报告](https://github.com/mirakyux/export4j/releases/download/v0.1.0-rc.5/publication-report.json) · [消费报告](https://github.com/mirakyux/export4j/releases/download/v0.1.0-rc.5/consumer-report.json)
 
 `0.1.0-rc.4` 于 2026-11-30（北京时间）发布。[GitHub Release](https://github.com/mirakyux/export4j/releases/tag/v0.1.0-rc.4) 的标签指向构建提交 `7cff2294ed4b113dd725c917fbdaccb4bfce1dea`。该提交通过 [Windows、Linux、macOS 和签名演练 CI](https://github.com/mirakyux/export4j/actions/runs/46369405458)。
 

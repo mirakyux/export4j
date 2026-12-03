@@ -1,8 +1,8 @@
 # Versions and releases
 
-`0.1.0-rc.4` is published to Maven Central with 29 libraries and the BOM. There is no stable release yet. Development builds default to `0.1.0-SNAPSHOT`.
+`0.1.0-rc.5` is published to Maven Central with 29 libraries and the BOM. There is no stable release yet. Development builds default to `0.1.0-SNAPSHOT`.
 
-RC5 has passed local candidate verification and is awaiting publication. For changes, migration steps, and verification results, see the [RC4 notes](releases/0.1.0-rc.4.md) or the [RC5 candidate notes](releases/0.1.0-rc.5.md). The release workflow includes `docs/releases/<version>.md` in the corresponding GitHub Release description.
+For changes to the APIs, migration steps, and output verification, see the [RC5 release notes](releases/0.1.0-rc.5.md). The release workflow includes `docs/releases/<version>.md` in the corresponding GitHub Release.
 
 | Task | Read |
 | --- | --- |
@@ -12,6 +12,8 @@ RC5 has passed local candidate verification and is awaiting publication. For cha
 | Inspect completed publications | [Published candidate record](#published-candidate-record) |
 
 ## Published candidate record
+
+The [RC5 GitHub Release](https://github.com/mirakyux/export4j/releases/tag/v0.1.0-rc.5) points to build commit `d1fbb25e96272c0c28729405801b52645f6cdba0`. The [release run](https://github.com/mirakyux/export4j/actions/runs/47019311853) verified 147 signed artifacts from Maven Central. Isolated consumers resolved 29 libraries and the BOM through Gradle metadata and POM-only resolution. [Artifact report](https://github.com/mirakyux/export4j/releases/download/v0.1.0-rc.5/publication-report.json) · [Consumer report](https://github.com/mirakyux/export4j/releases/download/v0.1.0-rc.5/consumer-report.json)
 
 `0.1.0-rc.4` was published on November 30, 2026 (Beijing time). The [GitHub Release](https://github.com/mirakyux/export4j/releases/tag/v0.1.0-rc.4) tags build commit `7cff2294ed4b113dd725c917fbdaccb4bfce1dea`, which passed [Windows, Linux, macOS, and test-signing CI](https://github.com/mirakyux/export4j/actions/runs/46369405458).
 

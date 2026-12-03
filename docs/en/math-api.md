@@ -1,10 +1,10 @@
 # Optional mathematics API
 
-`export4j-math` provides bounded TeX conversion and opt-in Markdown mathematics. The math modules are available from `0.1.0-rc.4`. The expanded formula support described below is available in the local RC5 candidate. [RC4 release notes](releases/0.1.0-rc.4.md)
+`export4j-math` provides bounded TeX conversion and opt-in Markdown mathematics. The math modules are available from `0.1.0-rc.4`. RC5 expands the built-in formula set. [Upgrade from RC4](releases/0.1.0-rc.5.md#upgrade-from-rc4)
 
 ## Export Markdown to PDF and Word
 
-Use `com.mirakyux.export4j:export4j-starter` to recognize formulas in Markdown. This example works with released RC4 and the RC5 candidate. PDF contains vector formulas, and DOCX contains native editable equations.
+Use `com.mirakyux.export4j:export4j-starter` to recognize formulas in Markdown. PDF contains vector formulas, and DOCX contains native editable equations.
 
 ```java
 import com.mirakyux.export4j.Export4j;
@@ -35,7 +35,7 @@ Use the BOM to align Export4j module versions.
 
 ```kotlin
 dependencies {
-    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.4"))
+    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.5"))
     implementation("com.mirakyux.export4j:export4j-math")
 }
 ```
@@ -93,7 +93,7 @@ Single-dollar delimiters stay on one line, require non-space inner boundaries an
 
 ## Supported subset and limits
 
-This table applies to the RC5 candidate. Empty-base scripts include `^{14}`, `_2` and combined subscript/superscript forms. PDF renders the original TeX. DOCX writes editable OMML with an empty base.
+This table applies to RC5. Empty-base scripts include `^{14}`, `_2` and combined subscript/superscript forms. PDF renders the original TeX. DOCX writes editable OMML with an empty base.
 
 | Syntax | Vector output | Native Word output |
 | --- | --- | --- |

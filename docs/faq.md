@@ -22,7 +22,7 @@ See the [runtime architecture](en/architecture.md) and [designer guide](en/desig
 
 ## How do I generate my first PDF in Java?
 
-Add `com.mirakyux.export4j:export4j-starter:0.1.0-rc.4` from Maven Central. Manage the `Export4j` instance with try-with-resources and call `export.text(...).pdf(path)`. The quick start has the complete Java example and Maven and Gradle snippets. [Quick start](../README.md#getting-started) · [Version status](en/current-status.md)
+Add `com.mirakyux.export4j:export4j-starter:0.1.0-rc.5` from Maven Central. Manage the `Export4j` instance with try-with-resources and call `export.text(...).pdf(path)`. The quick start has the complete Java example and Maven and Gradle snippets. [Quick start](../README.md#getting-started) · [Version status](en/current-status.md)
 
 For an existing runnable project, follow [AuthoringExample](../examples/src/main/java/com/mirakyux/export4j/examples/AuthoringExample.java).
 

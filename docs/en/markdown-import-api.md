@@ -2,7 +2,7 @@
 
 `MarkdownImporter` in `export4j-adapter-web` converts a CommonMark/GFM subset into a `Document` that can be edited further with [DocumentEditor (Chinese)](../semantic-editing-api.md) and exported. It is independent of [strict Markdown templates](markdown-template-api.md): `${name}` is ordinary text here and does not perform variable substitution.
 
-With the RC5 candidate, use the `ImportFeature` enum to select a feature. On RC4, pass the matching name, such as `"BLOCK_QUOTE"`.
+In RC5, use the `ImportFeature` enum to select a feature. On RC4, pass the matching name, such as `"BLOCK_QUOTE"`.
 
 ```java
 import com.mirakyux.export4j.adapter.web.MarkdownImporter;
@@ -34,7 +34,7 @@ var losses = imported.report().losses();
 | Links and reference links | Passive HTTP/HTTPS/mailto; reference definitions do not enter body text; link titles report separate losses |
 | Ordered/unordered and mixed nested lists | NumberedItem/BulletItem, up to nine levels, retaining starting numbers and parent-list relationships; ordered children use the model's full dotted numbering |
 | GFM tables | Semantic Table, headers, cell alignment, escaped pipes and spaces; columns have equal proportions. Header-only tables retain their rows and bold appearance with repetition disabled, without an added empty body row |
-| Explicitly registered images/vectors | Paragraphs, headings, ordered/unordered items and cells retain mixed inline objects. Images keep their registered dimensions and baseline shift, and use the source alternative text and enclosing link. The RC5 candidate also keeps the registered rotation. |
+| Explicitly registered images/vectors | Paragraphs, headings, ordered/unordered items and cells retain mixed inline objects. Images keep their registered dimensions and baseline shift, and use the source alternative text and enclosing link. RC5 also keeps the registered rotation. |
 | Fenced/indented blocks and inline code | Literal text with the code role without a loss-policy requirement. Blocks retain parsed whitespace/newlines; inline code follows CommonMark whitespace rules |
 | Quotes/task items | Still require explicit loss handling; quote containers and checkbox semantics are not claimed to be preserved |
 

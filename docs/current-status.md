@@ -6,13 +6,17 @@
 
 | 版本 | 获取方式 | 使用前确认 |
 | --- | --- | --- |
-| `0.1.0-rc.4` | Maven Central，29 个库及 BOM | 当前发布候选。依赖选择和升级步骤见 [RC4 说明](releases/0.1.0-rc.4.md) |
-| `0.1.0-rc.5` | 从 `develop` 构建到本地 Maven 仓库 | 本地构建与隔离消费已验收。公式、导入策略和升级注意事项见 [RC5 候选说明](releases/0.1.0-rc.5.md) |
+| `0.1.0-rc.5` | Maven Central，29 个库及 BOM | 当前发布候选。[从 RC4 升级](releases/0.1.0-rc.5.md#从-rc4-升级) |
+| `0.1.0-rc.4` | Maven Central，29 个库及 BOM | 历史发布候选。[RC4 迁移与模块变化](releases/0.1.0-rc.4.md) |
 | `0.1.0-rc.3` | Maven Central，16 个库及 BOM | 历史发布候选。功能范围见 [RC3 说明](releases/0.1.0-rc.3.md) |
 | `develop`／`0.1.0-SNAPSHOT` | 从源码构建，默认本地仓库为 `build/repository/` | 适用于验证当前源码。构建和消费见[发布规范](releasing.md#本地验证流程) |
 | `0.0.0-verification-*` | 验收记录中指定的本地隔离仓库 | 用于锁定一次测试的制品和摘要，不是可从 Central 安装的正式版本 |
 
 Java 基线为 21。BOM 对齐同批模块版本。`export4j-designer` 是可选本地应用，`examples` 是示例工程，两者均不进入库发布和 BOM。
+
+## RC5 的变化
+
+Starter 默认将受支持的公式写成可编辑的 Word 公式。HTML 和 Markdown 可按特性启用局部降级，诊断提供源块和 UTF-16 区间。[RC5 升级指南](releases/0.1.0-rc.5.md)
 
 ## RC4 新增入口
 
@@ -38,6 +42,6 @@ Java 基线为 21。BOM 对齐同批模块版本。`export4j-designer` 是可选
 
 ## 验收记录
 
-RC5 本地候选已通过全量构建、Gradle 元数据与仅 POM 的隔离消费，以及受影响的输出验证。已发布版本的证据和历史测试结果见相应记录。[RC5 候选验收](releases/0.1.0-rc.5.md) · [已发布候选记录](releasing.md#已发布候选记录)
+PDF 和 DOCX 的输出验收见 [RC5 发布说明](releases/0.1.0-rc.5.md)。正式签名和 Maven Central 远端消费见[发布记录](releasing.md#已发布候选记录)。
 
 [验收导航](verification/README.md)按主题连接实际证据；阶段文件保留各自日期、输入、工具与限制。[ADR](adr/README.md)解释设计取舍，“已采纳”不等于已经完成全部输出验收。发布到 Central、文档站部署和搜索引擎收录是分别验证的结果。

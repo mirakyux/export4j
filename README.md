@@ -11,7 +11,7 @@ Export4j is an open-source **Java PDF generation and document export library** f
 
 Import supported PDF, DOCX, HTML and Markdown content, edit it, and convert between formats with explicit policies for incompatible features. Save reusable XML templates and reopen supported document models for further editing.
 
-**Install `0.1.0-rc.4` from Maven Central.** APIs may change before the stable release. See the RC5 notes to test the local candidate. [Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.4) · [RC4 release and migration](docs/en/releases/0.1.0-rc.4.md) · [RC5 candidate notes](docs/en/releases/0.1.0-rc.5.md)
+**Install `0.1.0-rc.5` from Maven Central.** APIs may change before the stable release. [Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.5) · [RC5 release and migration](docs/en/releases/0.1.0-rc.5.md)
 
 ## Contents
 
@@ -53,7 +53,7 @@ Maven:
 <dependency>
   <groupId>com.mirakyux.export4j</groupId>
   <artifactId>export4j-starter</artifactId>
-  <version>0.1.0-rc.4</version>
+  <version>0.1.0-rc.5</version>
 </dependency>
 ```
 
@@ -62,7 +62,7 @@ Gradle Kotlin DSL:
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.4")
+    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.5")
 }
 ```
 
@@ -95,7 +95,7 @@ Maven:
     <dependency>
       <groupId>com.mirakyux.export4j</groupId>
       <artifactId>export4j-bom</artifactId>
-      <version>0.1.0-rc.4</version>
+      <version>0.1.0-rc.5</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -118,7 +118,7 @@ Gradle Kotlin DSL:
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.4"))
+    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.5"))
     implementation("com.mirakyux.export4j:export4j-components")
     implementation("com.mirakyux.export4j:export4j-backend-pdf")
 }
@@ -279,7 +279,7 @@ HTML preserves supported styles, embedded images and merged/nested tables. Markd
 The remaining work is tracked in the [capability gaps](docs/en/capability-gaps.md):
 
 - **GAP-14.2:** broader compatibility corpus and application/reader checks across platforms.
-- **GAP-14.3:** stable API and release acceptance. [RC4 release notes](docs/en/releases/0.1.0-rc.4.md)
+- **GAP-14.3:** stable API and release acceptance. [RC5 release notes](docs/en/releases/0.1.0-rc.5.md)
 - **GAP-22:** additional formats, including XLSX, PPTX, EPUB and XPS.
 
 See the [execution plan (Chinese)](docs/remaining-capabilities-plan.md) for acceptance criteria. OCR is outside the current scope.

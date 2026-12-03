@@ -1,6 +1,6 @@
 # Configure once, export directly
 
-Starting with `0.1.0-rc.4`, `export4j-starter` provides the `Export4j` entry point for exporting text, Markdown, HTML, XML templates, or a Java `Document` to PDF or DOCX. Applications can use installed fonts or configure fonts, styles, and shared images at startup. [RC4 notes](releases/0.1.0-rc.4.md)
+Starting with `0.1.0-rc.4`, `export4j-starter` provides the `Export4j` entry point for exporting text, Markdown, HTML, XML templates, or a Java `Document` to PDF or DOCX. Applications can use installed fonts or configure fonts, styles, and shared images at startup. [Current release notes](releases/0.1.0-rc.5.md)
 
 ## One dependency and a minimal call
 
@@ -8,17 +8,15 @@ In Gradle, declare a single dependency with its version.
 
 ```kotlin
 dependencies {
-    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.4")
+    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.5")
 }
 ```
-
-The Maven and Gradle examples use RC4 from Central. To try APIs marked RC5, build the local Maven repository from `develop` and use version `0.1.0-rc.5`. [Build RC5 locally](releases/0.1.0-rc.5.md)
 
 ```xml
 <dependency>
   <groupId>com.mirakyux.export4j</groupId>
   <artifactId>export4j-starter</artifactId>
-  <version>0.1.0-rc.4</version>
+  <version>0.1.0-rc.5</version>
 </dependency>
 ```
 
@@ -32,7 +30,7 @@ try (var export = Export4j.builder().build()) {
 }
 ```
 
-A single `markdown(...)` request can export its equations through both `pdf(...)` and `docx(...)`. The RC5 candidate extends the built-in math commands and native Word equation coverage. [Minimal example and formula support](math-api.md)
+A single `markdown(...)` request can export its equations through both `pdf(...)` and `docx(...)`. RC5 extends the built-in math commands and native Word equation coverage. [Minimal example and formula support](math-api.md)
 
 For PDF export, the no-argument builder checks a fixed set of system font paths. Windows prefers Arial and Microsoft YaHei. macOS tries Arial and Hiragino Sans GB first. On Linux, Latin candidates include Liberation Sans, DejaVu Sans, and Noto Sans, with Noto Sans CJK SC for Chinese. The choice depends on installed fonts, supported formats, and embedding permissions. PDF export fails if a required font or glyph is unavailable. Use explicit fonts as shown below to reproduce PDF layout across hosts.
 

@@ -13,7 +13,7 @@ See the [FAQ](../faq.md) or [Chinese FAQ](../faq.zh-CN.md) for selection, runtim
 | Bind business objects to XML templates | [XML templates](xml-template-api.md) → [DTO/record binding rules](xml-template-api.md#java-objects) |
 | Inspect output or edit templates | [Examples](examples.md) → [Local designer](designer.md) |
 
-Install RC4 from Maven Central. To try the RC5 equation, import-policy, or diagnostic improvements, build the local candidate. [RC4 migration](releases/0.1.0-rc.4.md#upgrade-from-rc3) · [RC5 candidate notes](releases/0.1.0-rc.5.md)
+Install RC5 from Maven Central. For changes to equations, import policies, and diagnostics, see the [upgrade guide](releases/0.1.0-rc.5.md#upgrade-from-rc4).
 
 ## Read by task
 

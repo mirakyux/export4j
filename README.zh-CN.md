@@ -11,7 +11,7 @@ Export4j 是面向报告、发票、表单和结构化文档的开源 **Java PDF
 
 可导入明确子集内的 PDF、DOCX、HTML 和 Markdown 内容，编辑后转换为其他格式，并对不兼容特性执行明确策略。可保存 XML 模板，也可恢复已保存的受支持文档模型，继续编辑与导出。
 
-**从 Maven Central 安装 `0.1.0-rc.4`。** API 在稳定版前仍可能调整。试用 RC5 请参照本地候选说明。[Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.4) · [RC4 发布与迁移说明](docs/releases/0.1.0-rc.4.md) · [RC5 候选说明](docs/releases/0.1.0-rc.5.md)
+**从 Maven Central 安装 `0.1.0-rc.5`。** API 在稳定版前仍可能调整。[Maven Central](https://central.sonatype.com/artifact/com.mirakyux.export4j/export4j-bom/0.1.0-rc.5) · [RC5 发布与迁移说明](docs/releases/0.1.0-rc.5.md)
 
 ## 目录
 
@@ -53,7 +53,7 @@ Maven：
 <dependency>
   <groupId>com.mirakyux.export4j</groupId>
   <artifactId>export4j-starter</artifactId>
-  <version>0.1.0-rc.4</version>
+  <version>0.1.0-rc.5</version>
 </dependency>
 ```
 
@@ -62,7 +62,7 @@ Gradle Kotlin DSL：
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.4")
+    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.5")
 }
 ```
 
@@ -95,7 +95,7 @@ Maven：
     <dependency>
       <groupId>com.mirakyux.export4j</groupId>
       <artifactId>export4j-bom</artifactId>
-      <version>0.1.0-rc.4</version>
+      <version>0.1.0-rc.5</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -118,7 +118,7 @@ Gradle Kotlin DSL：
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.4"))
+    implementation(platform("com.mirakyux.export4j:export4j-bom:0.1.0-rc.5"))
     implementation("com.mirakyux.export4j:export4j-components")
     implementation("com.mirakyux.export4j:export4j-backend-pdf")
 }
@@ -279,7 +279,7 @@ HTML 保留受支持的样式、嵌入图片及合并／嵌套表格；Markdown 
 当前剩余工作由[能力缺口表](docs/capability-gaps.md)跟踪：
 
 - **GAP-14.2：** 更广兼容语料及跨平台应用／阅读器验证。
-- **GAP-14.3** 涉及稳定 API 与版本验收。[RC4 发布说明](docs/releases/0.1.0-rc.4.md)
+- **GAP-14.3** 涉及稳定 API 与版本验收。[RC5 发布说明](docs/releases/0.1.0-rc.5.md)
 - **GAP-22：** XLSX、PPTX、EPUB、XPS 等更多格式。
 
 验收条件见[执行计划](docs/remaining-capabilities-plan.md)。OCR 不在当前范围内。

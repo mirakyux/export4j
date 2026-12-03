@@ -1,6 +1,6 @@
 # Java API 与版本兼容
 
-当前已发布候选版为 `0.1.0-rc.4`，尚无稳定版。从 RC3 升级涉及的坐标和包名见[迁移说明](releases/0.1.0-rc.4.md#从-rc3-升级)。自动兼容检查继续使用已发布 `0.1.0-rc.2` 的 [API 基线](../verification/api/baseline-0.1.0-rc.2.json)，直接从 Central 已发布的 16 个库 JAR 提取，共 733 个可访问类型，覆盖其中已有的公共／受保护声明。[来源清单](../verification/api/baseline-0.1.0-rc.2.provenance.json)记录逐库坐标、下载地址、上游 SHA-256 校验值、类型数量，以及基线摘要和提取工具；不使用当前候选构建代替已发布字节。
+当前已发布候选版为 `0.1.0-rc.5`，尚无稳定版。从 RC3 升级涉及的坐标和包名见[迁移说明](releases/0.1.0-rc.4.md#从-rc3-升级)。自动兼容检查继续使用已发布 `0.1.0-rc.2` 的 [API 基线](../verification/api/baseline-0.1.0-rc.2.json)，直接从 Central 已发布的 16 个库 JAR 提取，共 733 个可访问类型，覆盖其中已有的公共／受保护声明。[来源清单](../verification/api/baseline-0.1.0-rc.2.provenance.json)记录逐库坐标、下载地址、上游 SHA-256 校验值、类型数量，以及基线摘要和提取工具；不使用当前候选构建代替已发布字节。
 
 发布基线覆盖原来的 16 个库，候选快照按当前 Gradle settings 检查 29 个库。门禁核对已登记的类型迁移与公共方法。 [版本状态](current-status.md) · [模块迁移](adr/0119-independent-feature-coordinates.md)
 

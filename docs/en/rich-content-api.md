@@ -41,7 +41,7 @@ Visual formulas, width preflight and formula image candidates need fixed or frac
 
 Literal text is limited to BMP left-to-right Latin, Han, Kana, Hangul, Greek and Cyrillic with common digits/punctuation. Combining marks, complex scripts, supplementary characters and direction controls are unsupported. Missing glyphs fail. Mathematical glyphs retain the bundled fonts; raw Unicode outside literal text does not gain new math syntax. No system-font discovery, global registration or upstream font-map mutation occurs.
 
-For example, `(\bar{x} \pm s) / \text{岁}` produces outlines with explicit Chinese font bytes. The RC5 candidate writes `\bar` as a native Word accent and `\overline` and `\underline` as native bars. The released RC4 requires an applicable fallback for `\bar` and `\overline` in Word output. Direct entries are `TexMath.vector(tex, options, textFonts)` and `TexMath.processor(options, textFonts)`. [Formula support](math-api.md)
+For example, `(\bar{x} \pm s) / \text{岁}` produces outlines with explicit Chinese font bytes. RC5 writes `\bar` as a native Word accent and `\overline` and `\underline` as native bars. RC4 requires an applicable fallback for `\bar` and `\overline` in Word output. Direct entries are `TexMath.vector(tex, options, textFonts)` and `TexMath.processor(options, textFonts)`. [Formula support](math-api.md)
 
 `MathTextFonts` retains only private encoded-byte snapshots. A vector invocation requiring text parses each supplied font at most once and releases its local parsed-font references afterward; this is not a cache across equations. `MathContent` and processors retain their configuration, whose bytes remain until those caller references are released. Expiry of the separate body-font cache does not release these snapshots.
 

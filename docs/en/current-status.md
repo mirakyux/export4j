@@ -6,13 +6,17 @@ This page separates the published candidate, development source, and historical 
 
 | Version | Where to obtain it | Before using it |
 | --- | --- | --- |
-| `0.1.0-rc.4` | Maven Central, 29 libraries and the BOM | Current candidate. See the [RC4 notes](releases/0.1.0-rc.4.md) for dependency selection and migration |
-| `0.1.0-rc.5` | Build from `develop` into a local Maven repository | Local builds and isolated consumers have been verified. See the [RC5 candidate notes](releases/0.1.0-rc.5.md) for equations, import policies, and upgrade details |
+| `0.1.0-rc.5` | Maven Central, 29 libraries and the BOM | Current candidate. [Upgrade from RC4](releases/0.1.0-rc.5.md#upgrade-from-rc4) |
+| `0.1.0-rc.4` | Maven Central, 29 libraries and the BOM | Previous candidate. [RC4 migration and module changes](releases/0.1.0-rc.4.md) |
 | `0.1.0-rc.3` | Maven Central, 16 libraries and the BOM | Previous candidate. See the [RC3 notes](releases/0.1.0-rc.3.md) for feature coverage |
 | `develop` / `0.1.0-SNAPSHOT` | Build from source. The default local repository is `build/repository/` | To evaluate the current source, follow [local build and consumption](releasing.md#local-verification) |
 | `0.0.0-verification-*` | The isolated local repository named in a verification record | Identifies one tested artifact batch and its hashes; it is not a release installable from Central |
 
 Java 21 is required. A BOM aligns modules from the same batch. The optional local `export4j-designer` application and `examples` project are excluded from library publication and the BOM.
+
+## What changed in RC5
+
+Starter writes supported formulas as editable Word equations. Use per-feature import policies for HTML and Markdown and inspect diagnostics by source block and UTF-16 range. [RC5 migration guide](releases/0.1.0-rc.5.md)
 
 ## Added in RC4
 
@@ -38,6 +42,6 @@ See the [capability gaps](capability-gaps.md) for pending platform coverage, sta
 
 ## Verification records
 
-The local RC5 candidate passed the full build, isolated Gradle metadata and POM-only consumption, and output checks for the affected features. Published candidates and historical tests have their own records. [RC5 candidate verification](releases/0.1.0-rc.5.md) · [Published candidate record](releasing.md#published-candidate-record)
+The [RC5 release notes](releases/0.1.0-rc.5.md) cover the PDF and DOCX output checks. For signing and consumption from Maven Central, see the [publication record](releasing.md#published-candidate-record).
 
 The [verification index](verification/README.md) connects topics to evidence. Stage records retain their original dates, inputs, tools, and limits. [ADRs (Chinese)](../adr/README.md) explain decisions; acceptance of a design does not prove complete output verification. Central publication, website deployment, and search-engine indexing are separate results.

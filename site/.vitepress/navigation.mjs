@@ -148,7 +148,7 @@ export const guideGroups = [
     page('dependencies', 'Dependencies and licenses', '依赖与许可证'),
     page('releasing', 'Releases', '发布'),
     reference('api-compatibility', 'API compatibility', 'API 兼容'),
-    page('releases/0.1.0-rc.5', 'RC5 candidate notes', 'RC5 候选说明'),
+    page('releases/0.1.0-rc.5', 'RC5 release notes', 'RC5 发布说明'),
     page('releases/0.1.0-rc.4', 'RC4 release notes', 'RC4 发布说明'),
     page('releases/0.1.0-rc.3', 'RC3 release notes', 'RC3 发布说明'),
     page('releases/0.1.0-rc.2', 'RC2 release notes', 'RC2 说明'),

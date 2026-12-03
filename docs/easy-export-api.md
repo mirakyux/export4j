@@ -1,6 +1,6 @@
 # 配置一次，直接导出
 
-从 `0.1.0-rc.4` 起，`export4j-starter` 提供 `Export4j` 统一入口，支持从文本、Markdown、HTML、XML 模板或 Java `Document` 导出 PDF／DOCX。应用可以直接使用已安装字体，也可在初始化时设置字体、主题和公共图片。[RC4 说明](releases/0.1.0-rc.4.md)
+从 `0.1.0-rc.4` 起，`export4j-starter` 提供 `Export4j` 统一入口，支持从文本、Markdown、HTML、XML 模板或 Java `Document` 导出 PDF／DOCX。应用可以直接使用已安装字体，也可在初始化时设置字体、主题和公共图片。[当前版本说明](releases/0.1.0-rc.5.md)
 
 ## 一个依赖与最小调用
 
@@ -8,17 +8,15 @@ Gradle 只需声明一个带版本的依赖。
 
 ```kotlin
 dependencies {
-    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.4")
+    implementation("com.mirakyux.export4j:export4j-starter:0.1.0-rc.5")
 }
 ```
-
-Maven 和 Gradle 的安装示例使用 Central 上的 RC4。试用标有 RC5 的 API 时，从 `develop` 构建本地 Maven 仓库，再使用版本 `0.1.0-rc.5`。[RC5 本地构建步骤](releases/0.1.0-rc.5.md)
 
 ```xml
 <dependency>
   <groupId>com.mirakyux.export4j</groupId>
   <artifactId>export4j-starter</artifactId>
-  <version>0.1.0-rc.4</version>
+  <version>0.1.0-rc.5</version>
 </dependency>
 ```
 

@@ -49,9 +49,9 @@ const content = computed(() => isChinese.value ? {
   support: '查看完整能力矩阵',
   supportHref: '/zh/docs/capabilities-api',
   baseline: 'Java 21 · Apache-2.0 · 无需 Office 或浏览器进程',
-  candidate: '当前版本为 0.1.0-rc.4，API 仍可能调整。',
-  release: 'RC4 发布说明',
-  releaseHref: '/zh/docs/releases/0.1.0-rc.4',
+  candidate: '当前版本为 0.1.0-rc.5，API 仍可能调整。',
+  release: 'RC5 发布说明',
+  releaseHref: '/zh/docs/releases/0.1.0-rc.5',
   startHref: '/zh/getting-started',
   exampleAnchor: '#java-使用示例'
 } : {
@@ -96,9 +96,9 @@ const content = computed(() => isChinese.value ? {
   support: 'Explore the capability matrix',
   supportHref: '/docs/capabilities-api',
   baseline: 'Java 21 · Apache-2.0 · No Office or browser process required',
-  candidate: 'The current release candidate is 0.1.0-rc.4. APIs may change.',
-  release: 'RC4 release notes',
-  releaseHref: '/docs/releases/0.1.0-rc.4',
+  candidate: 'The current release candidate is 0.1.0-rc.5. APIs may change.',
+  release: 'RC5 release notes',
+  releaseHref: '/docs/releases/0.1.0-rc.5',
   startHref: '/getting-started',
   exampleAnchor: '#java-example'
 })
